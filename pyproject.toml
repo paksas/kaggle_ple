@@ -1,0 +1,17 @@
+[project]
+name = "kaggle-pla"
+version = "0.1.0"
+description = "Agent harness for the Physical-Engineering's Last Exam Kaggle competition"
+readme = "README.md"
+# Matches the interpreter the submission installs (`uv venv --python 3.12` in submission.yaml).
+requires-python = ">=3.12,<3.13"
+# The submission installs from requirements.txt, so keep these pins identical to it.
+dependencies = [
+    "anthropic==2.16.0",
+    "pillow==13.0.0",
+    "websockets==15.0.1",
+]
+
+[tool.uv]
+# Flat scripts, not an installable package: uv installs the dependencies only.
+package = false
