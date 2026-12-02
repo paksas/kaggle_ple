@@ -1,14 +1,13 @@
-# This file lives in eval/. The entry the kit builds is the repository root
-# above it, so every path is worked out from this file's own location and the
-# targets behave the same from any directory (`make -C eval check`).
-EVAL_DIR := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
-ENTRY    := $(abspath $(EVAL_DIR)/..)
+# The entry the kit builds is the repository root, where this file lives. Every
+# path is worked out from this file's own location, so the targets behave the
+# same from any directory.
+ENTRY    := $(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 
 # Paths: the competition kit (git clone https://github.com/google-research/ple)
 # and the dev tasks you downloaded from Hugging Face.
 KIT      ?= $(abspath $(ENTRY)/../ple-kit)
 TASKS    ?= $(abspath $(ENTRY)/../ple/tasks)
-ENV_FILE ?= $(EVAL_DIR)/local.env
+ENV_FILE ?= $(ENTRY)/local.env
 
 KIT_RUN  = cd $(KIT) && uv run python
 

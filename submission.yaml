@@ -3,4 +3,4 @@ model_api: anthropic/claude-opus-5-5
 install: >-
   uv venv --python 3.12 /opt/harness/venv
   && uv pip install --python /opt/harness/venv/bin/python -r {src}/requirements.txt
-serve: /opt/harness/venv/bin/python {src}/harness/serve.py
+serve: /opt/harness/venv/bin/python {src}/eval/serve.py

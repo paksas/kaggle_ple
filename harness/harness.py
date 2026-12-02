@@ -11,8 +11,8 @@ import re
 
 import anthropic
 
-import prompts
-import tools
+from harness import prompts
+from harness import tools
 
 # The evaluator sets MODEL_NAME (e.g. "claude-opus-5-5") plus ANTHROPIC_BASE_URL
 # and ANTHROPIC_API_KEY, which the SDK reads on its own.

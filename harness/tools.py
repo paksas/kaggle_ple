@@ -10,7 +10,7 @@ import io
 
 from PIL import Image
 
-import taskbridge
+from eval import taskbridge
 
 RESULT_CHARS = 20_000  # longer text results lose their middle
 IMAGE_MAX_EDGE = 1568  # long edge of an image sent to the model, in pixels
