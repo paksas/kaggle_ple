@@ -9,8 +9,6 @@ That reply is the final message.
 import asyncio
 import os
 
-from eval import taskbridge
-from harness import prompts
 from harness import tools
 from harness.models import claude
 
@@ -28,9 +26,30 @@ NO_OUTPUT = "(no output)"
 CLAUDE = claude.ClaudeModel(model=MODEL, effort=EFFORT, max_output_tokens=MAX_OUTPUT_TOKENS)
 
 
+TASK = """\
+You are an expert engineer working on a task inside a Linux container with no \
+internet access. Your tools act inside that container, and bash starts in {workdir}.
+
+How to work:
+- Read the task and every input file it points to before you start.
+- The task is followed by a log of your work so far: what you wrote, and each \
+tool call you made with what it returned. Continue from where the log ends.
+- Compute with code, not by hand. Check units.
+- Write each deliverable exactly where and in the format the task asks, then run \
+or reopen it to check it.
+- When you are done, reply without calling a tool: a short summary of each \
+deliverable, where it is, and the key results.
+
+The task:
+{instruction}"""
+
+WRAP_UP = "Time is almost up. Stop working and reply with your summary now."
+CONTINUE_IDLE = "Continue the task, and finish with your summary."
+
+
 async def solve(session):
     """Runs the session's task with Claude and returns the final message."""
-    task = prompts.TASK.format(workdir=session.workdir, instruction=session.instruction)
+    task = TASK.format(workdir=session.workdir, instruction=session.instruction)
     task_tools = [
         tools.TaskBash(session),
         tools.ReadTaskFilesystem(session),
@@ -44,7 +63,7 @@ async def solve(session):
         left = session.time_left()  # None when untimed
         wrap_up = left is not None and left < WRAP_UP_SEC
         if wrap_up and not asked_to_wrap_up:
-            transcript.append(prompts.WRAP_UP)
+            transcript.append(WRAP_UP)
             asked_to_wrap_up = True
 
         prompt = "\n\n".join(transcript)
@@ -68,7 +87,7 @@ async def solve(session):
                 transcript.append(f"You wrote:\n{completion.response}")
             pending_reports = []
             for tool_call in completion.tool_calls:
-                pending_report = run(session, tool_call)
+                pending_report = tool_call()
                 pending_reports.append(pending_report)
             reports = await asyncio.gather(*pending_reports)
             transcript.extend(reports)
@@ -81,22 +100,4 @@ async def solve(session):
         if completion.response or wrap_up or nudges >= MAX_NUDGES:
             return session.final_message
         nudges += 1
-        transcript.append(prompts.CONTINUE_IDLE)
-
-
-async def run(session, tool_call) -> str:
-    """Runs one tool call and returns the log entry that tells the model what it returned.
-
-    A tool that fails is not an error of the task: the model gets to read why.
-    """
-    name = claude.tool_name(tool_call.func)
-    arguments_text = str(tool_call.keywords)
-    arguments_start = arguments_text[:200]
-    await session.log(f"{name} {arguments_start}")
-    try:
-        result = await tool_call()
-    except (taskbridge.TaskError, LookupError, TypeError, ValueError, OSError) as exc:
-        error_name = type(exc).__name__
-        result = f"error: {error_name}: {exc}"
-    shown_result = result or NO_OUTPUT
-    return f"You called {name} with {arguments_text}. It returned:\n{shown_result}"
+        transcript.append(CONTINUE_IDLE)

@@ -13,7 +13,7 @@ from collections.abc import Callable
 import dataclasses
 import functools
 import inspect
-from typing import Any
+from typing import Any, Awaitable
 
 import anthropic
 
@@ -35,7 +35,7 @@ class CompletionResponse:
     """What the model answered to one prompt."""
 
     response: str  # the text the model wrote
-    tool_calls: list[Callable]  # each one is a tool with the model's arguments filled in
+    tool_calls: list[Callable[[], Awaitable[str]]]  # each one is a tool with the model's arguments filled in
     usage: Usage
 
 
@@ -123,13 +123,15 @@ def _tool_descriptions(tools: list[Callable]) -> list[dict]:
     return descriptions
 
 
-def _tool_calls(reply: anthropic.types.Message, tools: list[Callable]) -> list[Callable]:
+def _tool_calls(
+    reply: anthropic.types.Message, tools: list[Callable]
+) -> list[Callable[[], Awaitable[str]]]:
     """Converts model's response into tool calls"""
     tools_by_name = {}
     for tool in tools:
         name = _tool_name(tool)
         tools_by_name[name] = tool
-    calls: list[Callable] = []
+    calls: list[Callable[[], Awaitable[str]]] = []
     for block in reply.content:
         if block.type != "tool_use":
             continue
