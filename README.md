@@ -9,8 +9,8 @@ Agent harness for Google's [Physical-Engineering's Last Exam](https://www.kaggle
 | File | What it does |
 |---|---|
 | `harness/harness.py` | `solve`, the agent loop: gets the evaluator's task, calls the model, runs the tool calls it asks for, returns the final message |
-| `harness/models/claude.py` | `ClaudeModel.complete`: one call to Claude with a prompt and a list of Python functions as tools; returns the reply's text and its tool calls |
-| `harness/tools.py` | Tools the model can call: `bash`, `read_file`, `write_file` |
+| `harness/models/claude.py` | `ClaudeModel.complete`: one call to Claude with a prompt and a list of tools; returns the reply's text and its tool calls |
+| `harness/tools/` | Tools the model can call, one class per tool: `TaskBash`, `ReadTaskFilesystem`, `WriteTaskFilesystem` |
 | `harness/prompts.py` | The prompt a task starts with, and what the loop tells the model on the way |
 | `eval/serve.py` | Entry point: serves `harness.solve` on `$PORT` |
 | `eval/taskbridge.py` | Serve-protocol plumbing, copied unchanged from the kit |

@@ -1,7 +1,7 @@
 """Solves one task: the agent loop.
 
 `solve` is what the evaluator's session calls. It gives the model the task and
-the tools in tools.py, runs each tool call the model asks for and puts what it
+the tools in tools/, runs each tool call the model asks for and puts what it
 returned into the next prompt, until the model replies without calling a tool.
 That reply is the final message.
 """
@@ -31,8 +31,11 @@ CLAUDE = claude.ClaudeModel(model=MODEL, effort=EFFORT, max_output_tokens=MAX_OU
 async def solve(session):
     """Runs the session's task with Claude and returns the final message."""
     task = prompts.TASK.format(workdir=session.workdir, instruction=session.instruction)
-    container = tools.Container(session)
-    task_tools = [container.bash, container.read_file, container.write_file]
+    task_tools = [
+        tools.TaskBash(session),
+        tools.ReadTaskFilesystem(session),
+        tools.WriteTaskFilesystem(session),
+    ]
     transcript = [task]  # the task, then the log of the work so far
     nudges = 0
     asked_to_wrap_up = False
@@ -86,7 +89,7 @@ async def run(session, tool_call) -> str:
 
     A tool that fails is not an error of the task: the model gets to read why.
     """
-    name = tool_call.func.__name__
+    name = claude.tool_name(tool_call.func)
     arguments_text = str(tool_call.keywords)
     arguments_start = arguments_text[:200]
     await session.log(f"{name} {arguments_start}")

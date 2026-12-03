@@ -2,7 +2,8 @@
 
 Usage:
     claude = ClaudeModel()
-    completion = await claude.complete(prompt="My instruction", tools=[bash, read_file])
+    tools = [tool_function(session), ToolClass(session)]
+    completion = await claude.complete(prompt="My instruction", tools=tools)
     print(completion.response)
     for tool_call in completion.tool_calls:
         result = await tool_call()
@@ -66,7 +67,7 @@ class ClaudeModel:
 
         Args:
             prompt: what the model is asked
-            tools: functions the model may ask to call; with none, it can only write
+            tools: what the model may ask to call; with none, it can only write
 
         Returns:
             The text the model wrote and the tool calls it asked for.
@@ -80,19 +81,27 @@ class ClaudeModel:
             "output_config": {"effort": self._effort},
         }
         if tools:
-            descriptions = tool_descriptions(tools)
+            descriptions = _tool_descriptions(tools)
             request["tools"] = descriptions
         reply = await self._client.messages.create(**request)
 
         response = "".join(block.text for block in reply.content if block.type == "text")
-        calls = tool_calls(reply, tools)
+        calls = _tool_calls(reply, tools)
         usage = _usage(reply.usage)
         completion = CompletionResponse(response, calls, usage)
         return completion
 
 
-def tool_descriptions(tools: list[Callable]) -> list[dict]:
-    """Describes Python functions to the model as tools it may ask to call."""
+def _tool_name(tool: Callable) -> str:
+    tool_class = type(tool)
+    return tool_class.__name__
+
+
+def _tool_descriptions(tools: list[Callable]) -> list[dict]:
+    """Describes callable objects to the model as tools it may ask to call.
+
+    The parameters and the docstring are those of the object's __call__.
+    """
     descriptions = []
     for tool in tools:
         signature = inspect.signature(tool)
@@ -102,9 +111,11 @@ def tool_descriptions(tools: list[Callable]) -> list[dict]:
             properties[parameter.name] = {"type": JSON_TYPES[parameter.annotation]}
             if parameter.default is inspect.Parameter.empty:
                 required.append(parameter.name)
-        docstring = inspect.getdoc(tool)
+        name = _tool_name(tool)
+        tool_class = type(tool)
+        docstring = inspect.getdoc(tool_class.__call__)
         description = {
-            "name": tool.__name__,
+            "name": name,
             "description": docstring,
             "input_schema": {"type": "object", "properties": properties, "required": required},
         }
@@ -112,9 +123,12 @@ def tool_descriptions(tools: list[Callable]) -> list[dict]:
     return descriptions
 
 
-def tool_calls(reply: anthropic.types.Message, tools: list[Callable]) -> list[Callable]:
+def _tool_calls(reply: anthropic.types.Message, tools: list[Callable]) -> list[Callable]:
     """Converts model's response into tool calls"""
-    tools_by_name = {tool.__name__: tool for tool in tools}
+    tools_by_name = {}
+    for tool in tools:
+        name = _tool_name(tool)
+        tools_by_name[name] = tool
     calls: list[Callable] = []
     for block in reply.content:
         if block.type != "tool_use":
@@ -123,14 +137,17 @@ def tool_calls(reply: anthropic.types.Message, tools: list[Callable]) -> list[Ca
             tool = tools_by_name[block.name]
             call = functools.partial(tool, **block.input)
         else:
-            call = functools.partial(_no_such_tool, name=block.name)
+            no_such_tool = _NoSuchTool()
+            call = functools.partial(no_such_tool, name=block.name)
         calls.append(call)
     return calls
 
 
-async def _no_such_tool(name: str) -> str:
+class _NoSuchTool:
     """Stands in for a tool the model asked for by a name that no tool has."""
-    raise LookupError(f"there is no tool named {name}")
+
+    async def __call__(self, name: str) -> str:
+        raise LookupError(f"there is no tool named {name}")
 
 
 def _usage(reported: anthropic.types.Usage) -> Usage:
