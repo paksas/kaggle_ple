@@ -5,6 +5,8 @@
 __pycache__/
 *.pyc
 runs/
+# Copies of dev tasks for the debugger (make debug-tasks).
+debug-tasks/
 .DS_Store
 .mypy_cache/
 local.env

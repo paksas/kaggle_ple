@@ -11,7 +11,12 @@ ENV_FILE ?= $(ENTRY)/local.env
 
 KIT_RUN  = cd $(KIT) && uv run python
 
-.PHONY: check up task dev artifacts
+# Docker Desktop on a Mac cannot load the firewall rules Harbor uses to cut a
+# task's internet, so Harbor refuses every dev task as downloaded. The debugger
+# (.vscode/launch.json) runs these copies instead, which do not ask for it.
+DEBUG_TASKS ?= $(ENTRY)/debug-tasks
+
+.PHONY: check up task dev artifacts debug-tasks
 
 check:  ## build, smoke-test and validate the entry
 	$(KIT_RUN) -m kit check $(ENTRY) --env-file $(ENV_FILE)
@@ -27,3 +32,8 @@ dev:  ## run all 29 dev tasks and export artifacts/ for submission
 
 artifacts:  ## validate the committed artifacts/
 	$(KIT_RUN) -m kit artifacts $(ENTRY)
+
+debug-tasks:  ## Mac only: copy the checks-graded dev tasks to debug-tasks/ with internet left on
+	mkdir -p $(DEBUG_TASKS)
+	grep -l '^grading = "checks"$$' $(TASKS)/*/task.toml | xargs -n1 dirname | xargs -I{} cp -Rc {} $(DEBUG_TASKS)/
+	sed -i '' 's/^network_mode = "no-network"$$/network_mode = "public"/' $(DEBUG_TASKS)/*/task.toml

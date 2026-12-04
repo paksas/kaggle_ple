@@ -19,8 +19,6 @@ EFFORT = os.environ.get("REASONING_EFFORT", "max")  # low | medium | high | xhig
 MAX_OUTPUT_TOKENS_TEXT = os.environ.get("MAX_OUTPUT_TOKENS", "64000")
 MAX_OUTPUT_TOKENS = int(MAX_OUTPUT_TOKENS_TEXT)
 
-WRAP_UP_SEC = 300  # ask for the summary this long before the time limit
-MAX_NUDGES = 3  # "continue" prompts in a row before giving up
 NO_OUTPUT = "(no output)"
 
 CLAUDE = claude.ClaudeModel(model=MODEL, effort=EFFORT, max_output_tokens=MAX_OUTPUT_TOKENS)
@@ -55,49 +53,34 @@ async def solve(session):
         tools.ReadTaskFilesystem(session),
         tools.WriteTaskFilesystem(session),
     ]
-    transcript = [task]  # the task, then the log of the work so far
-    nudges = 0
-    asked_to_wrap_up = False
+    chat_history = [task]
 
     while True:
-        left = session.time_left()  # None when untimed
-        wrap_up = left is not None and left < WRAP_UP_SEC
-        if wrap_up and not asked_to_wrap_up:
-            transcript.append(WRAP_UP)
-            asked_to_wrap_up = True
+        prompt = "\n\n".join(chat_history)
+        completion = await CLAUDE.complete(prompt, task_tools)
 
-        prompt = "\n\n".join(transcript)
-        offered_tools = [] if wrap_up else task_tools  # in wrap-up the model can only write
-        timeout = None if left is None or wrap_up else left - WRAP_UP_SEC
-        model_call = CLAUDE.complete(prompt, offered_tools)
-        try:
-            completion = await asyncio.wait_for(model_call, timeout)
-        except asyncio.TimeoutError:
-            continue  # the loop now enters wrap-up
         usage = completion.usage
         await session.usage(MODEL, usage.input_tokens, usage.output_tokens, usage.cache_read_tokens)
+
         if completion.response:
-            # The session sends this as the final message if the task is cancelled
-            # or fails before `solve` returns.
             session.final_message = completion.response
 
         if completion.tool_calls:
-            nudges = 0
             if completion.response:
-                transcript.append(f"You wrote:\n{completion.response}")
+                chat_history.append(f"You wrote:\n{completion.response}")
             pending_reports = []
             for tool_call in completion.tool_calls:
                 pending_report = tool_call()
                 pending_reports.append(pending_report)
             reports = await asyncio.gather(*pending_reports)
-            transcript.extend(reports)
+            chat_history.extend(reports)
             left = session.time_left()
             if left is not None:
                 minutes_left = int(left // 60)
-                transcript.append(f"[{minutes_left} minutes left]")
+                chat_history.append(f"[{minutes_left} minutes left]")
             continue
 
-        if completion.response or wrap_up or nudges >= MAX_NUDGES:
+        if completion.response:
             return session.final_message
-        nudges += 1
-        transcript.append(CONTINUE_IDLE)
+        
+        chat_history.append(CONTINUE_IDLE)
