@@ -6,7 +6,7 @@ class Timer:
         self._session = session
         self._final_summary_seconds = final_summary_seconds
 
-    def has_time_left(self) -> float:
+    def has_time_left(self) -> bool:
         seconds_left_or_untimed = self._session.time_left()
         return seconds_left_or_untimed is None or seconds_left_or_untimed > self._final_summary_seconds
 
