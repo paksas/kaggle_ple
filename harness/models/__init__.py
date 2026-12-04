@@ -1,1 +1,1 @@
-"""Models the harness can call."""
+from harness.models.claude import ClaudeModel
