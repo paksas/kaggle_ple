@@ -2,17 +2,27 @@ import functools
 from typing import Awaitable, Callable
 
 
-def method_as_tool(method: Callable[..., object]) -> Callable[..., Awaitable[str]]:
+def method_as_tool(method: Callable[..., object]) -> Callable[..., object]:
     """Wraps an object's method as a tool the model can call."""
 
     # `method` already has its object bound, e.g. `project.add_task`. `wraps`
     # gives the function below the method's name, docstring and parameters.
-    # The agent loop awaits a tool and logs what it returned, so the function
-    # is async and returns the method's result as text.
     @functools.wraps(method)
-    async def tool(**args) -> str:
+    def tool(**args):
         result = method(**args)
-        text = str(result)
-        return text
+        return result
+
+    return tool
+
+
+def async_method_as_tool(method: Callable[..., Awaitable[object]]) -> Callable[..., Awaitable[object]]:
+    """Wraps an object's async method as a tool the model can call."""
+
+    # The same as `method_as_tool`, for a method that has to be awaited,
+    # e.g. `task_bash.bash`.
+    @functools.wraps(method)
+    async def tool(**args):
+        result = await method(**args)
+        return result
 
     return tool

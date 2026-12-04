@@ -24,7 +24,8 @@ class Agent:
         ]
 
         while timer.has_time_left():
-            prompt = "\n\n".join(self._chat_history + [project.scratchpad])
+            scratchpad = project.scratchpad()
+            prompt = "\n\n".join(self._chat_history + [scratchpad])
             completion = await self._model.complete(prompt, self._tools + project_tools)
 
             if completion.tool_calls:

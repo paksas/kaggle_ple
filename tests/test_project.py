@@ -8,7 +8,9 @@ class ProjectTests(unittest.TestCase):
     def test_scratchpad_starts_empty(self):
         task_project = project.Project()
 
-        self.assertEqual(task_project.scratchpad, "")
+        scratchpad = task_project.scratchpad()
+
+        self.assertEqual(scratchpad, "")
 
     def test_append_note_adds_the_note_to_the_end_of_the_scratchpad(self):
         task_project = project.Project()
@@ -16,7 +18,8 @@ class ProjectTests(unittest.TestCase):
 
         task_project.append_note("The tray enters through the north wall.")
 
-        self.assertEqual(task_project.scratchpad, "Rows run east to west. The tray enters through the north wall.")
+        scratchpad = task_project.scratchpad()
+        self.assertEqual(scratchpad, "Rows run east to west. The tray enters through the north wall.")
 
     def test_tasks_start_empty(self):
         task_project = project.Project()

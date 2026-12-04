@@ -18,9 +18,8 @@ class Project:
         """
         self._scratchpad += note
 
-    @property
     def scratchpad(self) -> str:
-        """The notes added so far, joined in the order they were added."""
+        """Read the project's scratchpad: the notes added so far, in the order they were added."""
         return self._scratchpad
 
     def add_task(self, task: str) -> None:
