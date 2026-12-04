@@ -2,7 +2,7 @@
 
 Usage:
     claude = ClaudeModel()
-    tools = [tool_function(session), ToolClass(session)]
+    tools = [task_bash.bash, method_as_tool(project.add_task)]  # functions or bound methods
     completion = await claude.complete(prompt="My instruction", tools=tools)
     print(completion.response)
     for tool_call in completion.tool_calls:
@@ -92,15 +92,10 @@ class ClaudeModel:
         return completion
 
 
-def _tool_name(tool: Callable) -> str:
-    tool_class = type(tool)
-    return tool_class.__name__
-
-
 def _tool_descriptions(tools: list[Callable]) -> list[dict]:
-    """Describes callable objects to the model as tools it may ask to call.
+    """Describes functions to the model as tools it may ask to call.
 
-    The parameters and the docstring are those of the object's __call__.
+    A tool goes by the function's name, parameters and docstring.
     """
     descriptions = []
     for tool in tools:
@@ -111,11 +106,9 @@ def _tool_descriptions(tools: list[Callable]) -> list[dict]:
             properties[parameter.name] = {"type": JSON_TYPES[parameter.annotation]}
             if parameter.default is inspect.Parameter.empty:
                 required.append(parameter.name)
-        name = _tool_name(tool)
-        tool_class = type(tool)
-        docstring = inspect.getdoc(tool_class.__call__)
+        docstring = inspect.getdoc(tool)
         description = {
-            "name": name,
+            "name": tool.__name__,
             "description": docstring,
             "input_schema": {"type": "object", "properties": properties, "required": required},
         }
@@ -129,8 +122,7 @@ def _tool_calls(
     """Converts model's response into tool calls"""
     tools_by_name = {}
     for tool in tools:
-        name = _tool_name(tool)
-        tools_by_name[name] = tool
+        tools_by_name[tool.__name__] = tool
     calls: list[functools.partial[Awaitable[str]]] = []
     for block in reply.content:
         if block.type != "tool_use":
@@ -139,17 +131,14 @@ def _tool_calls(
             tool = tools_by_name[block.name]
             call = functools.partial(tool, **block.input)
         else:
-            no_such_tool = _NoSuchTool()
-            call = functools.partial(no_such_tool, name=block.name)
+            call = functools.partial(_no_such_tool, name=block.name)
         calls.append(call)
     return calls
 
 
-class _NoSuchTool:
+async def _no_such_tool(name: str) -> str:
     """Stands in for a tool the model asked for by a name that no tool has."""
-
-    async def __call__(self, name: str) -> str:
-        raise LookupError(f"there is no tool named {name}")
+    raise LookupError(f"there is no tool named {name}")
 
 
 def _usage(reported: anthropic.types.Usage) -> Usage:

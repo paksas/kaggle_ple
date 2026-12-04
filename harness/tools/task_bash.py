@@ -3,7 +3,7 @@ class TaskBash:
     def __init__(self, session):
         self._session = session
 
-    async def __call__(self, command: str, timeout_sec: int = 120) -> str:
+    async def bash(self, command: str, timeout_sec: int = 120) -> str:
         """Run a bash command in the task container and return its exit code and output.
 
         Args:

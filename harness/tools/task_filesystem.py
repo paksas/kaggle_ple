@@ -3,7 +3,7 @@ class ReadTaskFilesystem:
     def __init__(self, session):
         self._session = session
 
-    async def __call__(self, path: str) -> str:
+    async def read_file(self, path: str) -> str:
         """Read a text file from the task container.
 
         Args:
@@ -23,7 +23,7 @@ class WriteTaskFilesystem:
     def __init__(self, session):
         self._session = session
 
-    async def __call__(self, path: str, content: str) -> str:
+    async def write_file(self, path: str, content: str) -> str:
         """Create or overwrite a text file in the task container; parent folders are created.
 
         Args:

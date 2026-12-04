@@ -27,11 +27,10 @@ CLAUDE = models.ClaudeModel(model=MODEL, effort=EFFORT, max_output_tokens=MAX_OU
 
 async def solve(session: taskbridge.Session):
     """Runs the session's task with Claude and returns the final message."""
-    task_tools = [
-        tools.TaskBash(session),
-        tools.ReadTaskFilesystem(session),
-        tools.WriteTaskFilesystem(session),
-    ]
+    task_bash = tools.TaskBash(session)
+    filesystem_reader = tools.ReadTaskFilesystem(session)
+    filesystem_writer = tools.WriteTaskFilesystem(session)
+    task_tools = [task_bash.bash, filesystem_reader.read_file, filesystem_writer.write_file]
     planner = agent.Agent(instruction="", tools=task_tools, model=CLAUDE)
     worker = agent.Agent(instruction="", tools=task_tools, model=CLAUDE)
     verifier = agent.Agent(instruction="", tools=task_tools, model=CLAUDE)
