@@ -10,6 +10,8 @@ import os
 
 from harness import tools
 from harness.models import claude
+from eval import taskbridge
+
 
 # The evaluator sets MODEL_NAME (e.g. "claude-opus-5-5") plus ANTHROPIC_BASE_URL
 # and ANTHROPIC_API_KEY, which the SDK reads on its own.
@@ -40,10 +42,10 @@ deliverable, where it is, and the key results.
 The task:
 {instruction}"""
 
-WRAP_UP = "Time is almost up. Stop working and reply with your summary now."
+SECONDS_FOR_FINAL_SUMMARY_CALL = 20
 
 
-async def solve(session):
+async def solve(session: taskbridge.Session):
     """Runs the session's task with Claude and returns the final message."""
     task = TASK.format(workdir=session.workdir, instruction=session.instruction)
     task_tools = [
@@ -53,7 +55,10 @@ async def solve(session):
     ]
     chat_history = [task]
 
-    while True:
+    seconds_left_or_untimed = session.time_left()
+    final_response = None
+
+    while seconds_left_or_untimed is None or seconds_left_or_untimed > SECONDS_FOR_FINAL_SUMMARY_CALL:
         prompt = "\n\n".join(chat_history)
         completion = await CLAUDE.complete(prompt, task_tools)
 
@@ -68,6 +73,11 @@ async def solve(session):
                 formatted_tool_call = tools.tool_call_to_str(tool_call)
                 chat_history.append(formatted_tool_call)
                 chat_history.append(tool_result)
+
+            seconds_left_or_untimed = session.time_left()
         else:
             # no tool calls - that's the sign the "agent" stopped "working" and is ready to "respond"
-            return completion.response
+            final_response = completion.response
+            seconds_left_or_untimed = 0
+
+    return final_response
