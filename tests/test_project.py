@@ -3,110 +3,119 @@ import unittest
 from harness import project
 
 
-class ProjectTests(unittest.TestCase):
+class ProjectTests(unittest.IsolatedAsyncioTestCase):
 
-    def test_scratchpad_starts_empty(self):
-        task_project = project.Project()
+    def test_keeps_the_goal(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
 
-        scratchpad = task_project.scratchpad()
+        self.assertEqual(task_project.goal, "Route the cable tray.")
+
+    async def test_scratchpad_starts_empty(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+
+        scratchpad = await task_project.scratchpad()
 
         self.assertEqual(scratchpad, "")
 
-    def test_append_note_adds_the_note_to_the_end_of_the_scratchpad(self):
-        task_project = project.Project()
-        task_project.append_note("Rows run east to west. ")
+    async def test_append_note_puts_the_note_last_on_the_scratchpad(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+        await task_project.append_note("Rows run east to west.")
 
-        task_project.append_note("The tray enters through the north wall.")
+        await task_project.append_note("The tray enters through the north wall.")
 
-        scratchpad = task_project.scratchpad()
-        self.assertEqual(scratchpad, "Rows run east to west. The tray enters through the north wall.")
+        scratchpad = await task_project.scratchpad()
+        self.assertEqual(scratchpad, "Rows run east to west.\n\nThe tray enters through the north wall.")
 
-    def test_tasks_start_empty(self):
-        task_project = project.Project()
+    def test_starts_without_open_tasks(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
 
-        self.assertEqual(task_project.tasks, [])
+        open_tasks = task_project.open_tasks()
+        has_tasks = task_project.has_tasks()
 
-    def test_add_task_puts_the_task_last(self):
-        task_project = project.Project()
-        task_project.add_task("Read the drawing sheets.")
+        self.assertEqual(open_tasks, "(no open tasks)")
+        self.assertFalse(has_tasks)
 
-        task_project.add_task("Route the cable tray.")
+    async def test_add_task_puts_the_task_last_and_returns_the_open_tasks(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+        await task_project.add_task(role="planner", description="Plan the work.")
 
-        self.assertEqual(task_project.tasks, ["Read the drawing sheets.", "Route the cable tray."])
+        returned = await task_project.add_task(role="worker", description="Read the drawing sheets.")
 
-    def test_del_task_removes_the_task_at_the_index(self):
-        task_project = project.Project()
-        task_project.add_task("Read the drawing sheets.")
-        task_project.add_task("Route the cable tray.")
-        task_project.add_task("Route the busway.")
+        open_tasks = task_project.open_tasks()
+        has_tasks = task_project.has_tasks()
+        self.assertEqual(open_tasks, "0. [planner] Plan the work.\n1. [worker] Read the drawing sheets.")
+        self.assertEqual(returned, open_tasks)
+        self.assertTrue(has_tasks)
 
-        task_project.del_task(1)
+    async def test_add_task_refuses_a_role_no_agent_has(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
 
-        self.assertEqual(task_project.tasks, ["Read the drawing sheets.", "Route the busway."])
+        returned = await task_project.add_task(role="electrician", description="Wire the busway.")
 
-    def test_files_start_empty(self):
-        task_project = project.Project()
+        has_tasks = task_project.has_tasks()
+        self.assertEqual(returned, "error: no agent has the role electrician; the roles are: planner, worker")
+        self.assertFalse(has_tasks)
 
-        self.assertEqual(task_project.files, [])
+    async def test_del_task_removes_the_task_with_that_number_and_returns_the_open_tasks(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+        await task_project.add_task(role="worker", description="Read the drawing sheets.")
+        await task_project.add_task(role="worker", description="Route the cable tray.")
+        await task_project.add_task(role="worker", description="Route the busway.")
 
-    def test_add_file_adds_what_was_written_once_the_block_ends(self):
-        task_project = project.Project()
+        returned = await task_project.del_task(1)
 
-        with task_project.add_file() as stream:
-            stream.write(b"import ifcopenshell\n")
-            stream.write(b"model = ifcopenshell.file()\n")
+        open_tasks = task_project.open_tasks()
+        self.assertEqual(open_tasks, "0. [worker] Read the drawing sheets.\n1. [worker] Route the busway.")
+        self.assertEqual(returned, open_tasks)
 
-        self.assertEqual(task_project.files, [b"import ifcopenshell\nmodel = ifcopenshell.file()\n"])
+    async def test_del_task_refuses_a_number_no_task_has(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+        await task_project.add_task(role="worker", description="Read the drawing sheets.")
 
-    def test_add_file_adds_nothing_while_the_block_is_open(self):
-        task_project = project.Project()
+        returned = await task_project.del_task(1)
 
-        with task_project.add_file() as stream:
-            stream.write(b"import ifcopenshell\n")
-            files_while_open = list(task_project.files)
+        open_tasks = task_project.open_tasks()
+        self.assertEqual(returned, "error: there is no task 1")
+        self.assertEqual(open_tasks, "0. [worker] Read the drawing sheets.")
 
-        self.assertEqual(files_while_open, [])
+    async def test_has_task_tells_whether_a_task_is_addressed_to_the_role(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+        await task_project.add_task(role="worker", description="Read the drawing sheets.")
 
-    def test_add_file_adds_nothing_when_the_block_fails(self):
-        task_project = project.Project()
+        worker_has_task = task_project.has_task("worker")
+        planner_has_task = task_project.has_task("planner")
 
-        with self.assertRaises(ValueError):
-            with task_project.add_file() as stream:
-                stream.write(b"import ifcopenshell\n")
-                raise ValueError("the rest could not be written")
+        self.assertTrue(worker_has_task)
+        self.assertFalse(planner_has_task)
 
-        self.assertEqual(task_project.files, [])
+    async def test_take_task_removes_and_returns_the_oldest_task_of_the_role(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+        await task_project.add_task(role="planner", description="Plan the work.")
+        await task_project.add_task(role="worker", description="Read the drawing sheets.")
+        await task_project.add_task(role="worker", description="Route the cable tray.")
 
-    def test_add_file_puts_the_file_last(self):
-        task_project = project.Project()
-        with task_project.add_file() as first_stream:
-            first_stream.write(b"first")
+        taken = task_project.take_task("worker")
 
-        with task_project.add_file() as second_stream:
-            second_stream.write(b"second")
+        open_tasks = task_project.open_tasks()
+        self.assertEqual(taken, "Read the drawing sheets.")
+        self.assertEqual(open_tasks, "0. [planner] Plan the work.\n1. [worker] Route the cable tray.")
 
-        self.assertEqual(task_project.files, [b"first", b"second"])
+    def test_is_not_finished_at_first(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
 
-    def test_del_file_removes_the_file_at_the_index(self):
-        task_project = project.Project()
-        with task_project.add_file() as first_stream:
-            first_stream.write(b"first")
-        with task_project.add_file() as second_stream:
-            second_stream.write(b"second")
+        self.assertFalse(task_project.finished)
+        self.assertEqual(task_project.summary, "")
 
-        task_project.del_file(0)
+    async def test_finish_keeps_the_summary_and_closes_the_open_tasks(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+        await task_project.add_task(role="worker", description="Route the busway.")
 
-        self.assertEqual(task_project.files, [b"second"])
+        await task_project.finish("The model is at output/model.ifc.")
 
-    def test_del_file_leaves_the_tasks_alone(self):
-        task_project = project.Project()
-        task_project.add_task("Route the cable tray.")
-        with task_project.add_file() as stream:
-            stream.write(b"first")
-
-        task_project.del_file(0)
-
-        self.assertEqual(task_project.tasks, ["Route the cable tray."])
+        has_tasks = task_project.has_tasks()
+        self.assertTrue(task_project.finished)
+        self.assertEqual(task_project.summary, "The model is at output/model.ifc.")
+        self.assertFalse(has_tasks)
 
 
 if __name__ == "__main__":

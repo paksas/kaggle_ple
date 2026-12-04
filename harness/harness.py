@@ -1,10 +1,3 @@
-"""Solves one task: the agent loop.
-
-`solve` is what the evaluator's session calls. It gives the model the task and
-the tools in tools/, runs each tool call the model asks for and puts the call
-and what it returned into the next prompt, until the model replies without
-calling a tool. That reply is the final message.
-"""
 
 import os
 
@@ -12,6 +5,7 @@ from eval import taskbridge
 from harness import agent
 from harness import models
 from harness import project
+from harness import prompts
 from harness import session_timer
 from harness import tools
 
@@ -24,25 +18,39 @@ MAX_OUTPUT_TOKENS_TEXT = os.environ.get("MAX_OUTPUT_TOKENS", "64000")
 MAX_OUTPUT_TOKENS = int(MAX_OUTPUT_TOKENS_TEXT)
 CLAUDE = models.ClaudeModel(model=MODEL, effort=EFFORT, max_output_tokens=MAX_OUTPUT_TOKENS)
 
+# The roles a task can be addressed to; each has one agent.
+PLANNER = "planner"
+WORKER = "worker"
+VALIDATOR = "validator"
 
-async def solve(session: taskbridge.Session):
+
+async def solve(session: taskbridge.Session) -> str:
     """Runs the session's task with Claude and returns the final message."""
     task_bash = tools.TaskBash(session)
     filesystem_reader = tools.ReadTaskFilesystem(session)
     filesystem_writer = tools.WriteTaskFilesystem(session)
-    task_tools = [task_bash.bash, filesystem_reader.read_file, filesystem_writer.write_file]
-    planner = agent.Agent(instruction="", tools=task_tools, model=CLAUDE)
-    worker = agent.Agent(instruction="", tools=task_tools, model=CLAUDE)
-    verifier = agent.Agent(instruction="", tools=task_tools, model=CLAUDE)
+    task_tools = [
+        tools.async_method_as_tool(task_bash.bash),
+        tools.async_method_as_tool(filesystem_reader.read_file),
+        tools.async_method_as_tool(filesystem_writer.write_file),
+    ]
+    planner = agent.Agent(role=PLANNER, instruction=prompts.PLANNER, tools=task_tools, model=CLAUDE)
+    worker = agent.Agent(role=WORKER, instruction=prompts.WORKER, tools=task_tools, model=CLAUDE)
+    validator = agent.Agent(role=VALIDATOR, instruction=prompts.VALIDATOR, tools=task_tools, model=CLAUDE)
 
-    task_project = project.Project()
+    task_project = project.Project(goal=session.instruction, roles=[PLANNER, WORKER, VALIDATOR])
 
     timer = session_timer.Timer(session=session, final_summary_seconds=20)
 
-    while timer.has_time_left():
-        planner.step(project=task_project, timer=timer)
-        worker.step(project=task_project, timer=timer)
-        verifier.step(project=task_project, timer=timer)
+    while timer.has_time_left() and not task_project.finished:
+        if not task_project.has_tasks():
+            await task_project.add_task(role=PLANNER, description=prompts.REVIEW_TASK)
+        await planner.step(project=task_project, timer=timer)
+        await worker.step(project=task_project, timer=timer)
+        await validator.step(project=task_project, timer=timer)
 
-    final_response = None # TODO: where do we get the final response from - scratchpad
-    return final_response
+    if task_project.finished:
+        return task_project.summary
+    # time ran out before anyone finished: the notes are all there is to report
+    scratchpad = await task_project.scratchpad()
+    return scratchpad
