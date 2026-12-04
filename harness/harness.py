@@ -1,12 +1,11 @@
 """Solves one task: the agent loop.
 
 `solve` is what the evaluator's session calls. It gives the model the task and
-the tools in tools/, runs each tool call the model asks for and puts what it
-returned into the next prompt, until the model replies without calling a tool.
-That reply is the final message.
+the tools in tools/, runs each tool call the model asks for and puts the call
+and what it returned into the next prompt, until the model replies without
+calling a tool. That reply is the final message.
 """
 
-import asyncio
 import os
 
 from harness import tools
@@ -42,7 +41,6 @@ The task:
 {instruction}"""
 
 WRAP_UP = "Time is almost up. Stop working and reply with your summary now."
-CONTINUE_IDLE = "Continue the task, and finish with your summary."
 
 
 async def solve(session):
@@ -62,25 +60,14 @@ async def solve(session):
         usage = completion.usage
         await session.usage(MODEL, usage.input_tokens, usage.output_tokens, usage.cache_read_tokens)
 
-        if completion.response:
-            session.final_message = completion.response
-
         if completion.tool_calls:
-            if completion.response:
-                chat_history.append(f"You wrote:\n{completion.response}")
-            pending_reports = []
+            # tool calling mode - the "agent" is "working"
+            chat_history.append(completion.response)
             for tool_call in completion.tool_calls:
-                pending_report = tool_call()
-                pending_reports.append(pending_report)
-            reports = await asyncio.gather(*pending_reports)
-            chat_history.extend(reports)
-            left = session.time_left()
-            if left is not None:
-                minutes_left = int(left // 60)
-                chat_history.append(f"[{minutes_left} minutes left]")
-            continue
-
-        if completion.response:
-            return session.final_message
-        
-        chat_history.append(CONTINUE_IDLE)
+                tool_result = await tool_call()
+                formatted_tool_call = tools.tool_call_to_str(tool_call)
+                chat_history.append(formatted_tool_call)
+                chat_history.append(tool_result)
+        else:
+            # no tool calls - that's the sign the "agent" stopped "working" and is ready to "respond"
+            return completion.response

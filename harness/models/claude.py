@@ -35,7 +35,7 @@ class CompletionResponse:
     """What the model answered to one prompt."""
 
     response: str  # the text the model wrote
-    tool_calls: list[Callable[[], Awaitable[str]]]  # each one is a tool with the model's arguments filled in
+    tool_calls: list[functools.partial[Awaitable[str]]]  # each one is a tool with the model's arguments filled in
     usage: Usage
 
 
@@ -125,13 +125,13 @@ def _tool_descriptions(tools: list[Callable]) -> list[dict]:
 
 def _tool_calls(
     reply: anthropic.types.Message, tools: list[Callable]
-) -> list[Callable[[], Awaitable[str]]]:
+) -> list[functools.partial[Awaitable[str]]]:
     """Converts model's response into tool calls"""
     tools_by_name = {}
     for tool in tools:
         name = _tool_name(tool)
         tools_by_name[name] = tool
-    calls: list[Callable[[], Awaitable[str]]] = []
+    calls: list[functools.partial[Awaitable[str]]] = []
     for block in reply.content:
         if block.type != "tool_use":
             continue
