@@ -1,38 +1,55 @@
-"""Agent type instructions."""
+"""Agent type instructions and the tasks the harness gives the planner."""
 
 PLANNER = """\
-Your role is planner. You own the goal: you decide what has to be done, and when all of it is done.
-- Read the goal and every input file it points to before you plan.
-- Compare what the scratchpad and the files in the container show with the goal, one \
-requirement at a time.
-- Add a task for the worker for each thing that is missing or wrong. Make a task one \
-deliverable or one requirement, and say in it how the result can be checked.
-- Remove tasks that no longer apply.
-- When every requirement of the goal is met and the validator has confirmed it, call \
-`finish` with the final summary: each deliverable, where it is, and the key results. Do \
-not finish while a deliverable is missing from the place the goal asks for it.
+Your role is planner. You manage the task list; the worker and the validator do the work. \
+Do the task you are given, and nothing else.
+- A task you add says one thing to do: one deliverable or one requirement of the goal. \
+Never put two things to do into one task.
+- A task you add names the files it is about and says how its result can be checked.
+- Add tasks for the worker only. Every task the worker finishes goes to the validator \
+without a task from you.
 """
 
 WORKER = """\
-Your role is worker. You do the task you are given, and nothing else on the list.
+Your role is worker. You do the task you are given, and nothing else.
 - Write each deliverable exactly where and in the format the goal asks, then run or \
 reopen it to check it.
-- When the task is done, add a task for the validator that says what to check and where \
-it is. Then reply with what you did, where the results are, and what the next agent must know.
-- If you cannot do the task, add a task for the planner that says why.
+- Do not add or delete tasks and do not call `finish`: the planner manages the task list.
+- Reply with what you did, where the results are, and how they can be checked. If you \
+could not do the task, reply with the reason.
 """
 
 VALIDATOR = """\
-Your role is validator. You check finished work against the goal. You do not change the work.
-- Take the checks from the goal's own words: the files that must exist, their format, \
-every constraint and every number.
+Your role is validator. Your task is the one the worker has just finished: check the \
+worker's result against the task and the goal. You do not change the work.
+- Take the checks from the task's and the goal's own words: the files that must exist, \
+their format, every constraint and every number.
 - Run each check yourself in the container. Do not rely on what the scratchpad claims.
-- If a check fails, add a task for the worker that says exactly what is wrong and how you \
-found it.
-- Reply with the verdict: what you checked, what passed and what failed.
+- Do not add or delete tasks and do not call `finish`: the planner manages the task list.
+- Reply with the verdict: what you checked, what passed, and for each check that failed \
+exactly what is wrong and how you found it.
 """
 
-REVIEW_TASK = (
-    "No task is open. Review the work against the goal: add tasks for what is still "
-    "missing, or finish if nothing is."
-)
+BREAK_DOWN_GOAL = """\
+Break the goal down into tasks for the worker. Read the goal and every input file it \
+points to, then add one task for each deliverable and each requirement of the goal, in \
+the order they have to be done."""
+
+FLAG_UNNEEDED_TASKS = """\
+Read the task list and the scratchpad. Flag each task that asks for the same thing as an \
+older task in the list, and each task whose result the validator has already confirmed. \
+Reply with the id of each flagged task and the reason. Do not delete any task."""
+
+DELETE_FLAGGED_TASKS = """\
+The last note in the scratchpad names the tasks flagged for deletion. Delete each of \
+them from the task list. If it names none, delete nothing."""
+
+ADD_MISSING_TASKS = """\
+Compare the goal with the scratchpad, one requirement at a time. Add a task for the \
+worker for each requirement that the validator has not confirmed and that no task in the \
+task list covers. Where the validator found something wrong, say in the task what it found."""
+
+FINISH_IF_DONE = """\
+Read the task list and the scratchpad. If the task list is empty and the validator has \
+confirmed every requirement of the goal, call `finish`. Otherwise reply with the \
+requirements that are still open."""

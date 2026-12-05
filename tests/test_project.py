@@ -35,6 +35,28 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertFalse(has_tasks)
 
+    async def test_tasks_gives_the_tasks_nobody_has_taken_oldest_first(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+        await task_project.add_task(role="worker", description="Read the drawing sheets.")
+        await task_project.add_task(role="planner", description="Review the routing.")
+        await task_project.add_task(role="worker", description="Route the cable tray.")
+        task_project.try_take_task("worker")
+
+        tasks = await task_project.tasks()
+
+        descriptions = [task.description for task in tasks]
+        self.assertEqual(descriptions, ["Review the routing.", "Route the cable tray."])
+
+    async def test_tasks_gives_a_list_the_caller_can_change_without_changing_the_project(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+        await task_project.add_task(role="worker", description="Read the drawing sheets.")
+        tasks = await task_project.tasks()
+
+        tasks.clear()
+
+        has_tasks = task_project.has_tasks()
+        self.assertTrue(has_tasks)
+
     async def test_add_task_adds_a_task_for_the_role(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
 

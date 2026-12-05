@@ -48,14 +48,29 @@ async def solve(session: taskbridge.Session) -> str:
         role=VALIDATOR, instruction=prompts.VALIDATOR, agent_tools=task_tools, model=CLAUDE
     )
 
-    while timer.has_time_left() and not task_project.finished:
-        if not task_project.has_tasks():
-            await task_project.add_task(role=PLANNER, description=prompts.REVIEW_TASK)
-        await planner.step(proj=task_project, timer=timer)
-        await worker.step(proj=task_project, timer=timer)
-        await validator.step(proj=task_project, timer=timer)
+    project_folder = pathlib.Path("runs/project")
+    review_tasks = [
+        prompts.FLAG_UNNEEDED_TASKS,
+        prompts.DELETE_FLAGGED_TASKS,
+        prompts.ADD_MISSING_TASKS,
+        prompts.FINISH_IF_DONE,
+    ]
 
-        task_project.serialize(pathlib.Path("runs/project"))
+    await task_project.add_task(role=PLANNER, description=prompts.BREAK_DOWN_GOAL)
+    await planner.step(proj=task_project, timer=timer)
+    task_project.serialize(project_folder)
+
+    while timer.has_time_left() and not task_project.finished:
+        worker_task = await worker.step(proj=task_project, timer=timer)
+        if worker_task is not None:
+            await task_project.add_task(role=VALIDATOR, description=worker_task.description)
+            await validator.step(proj=task_project, timer=timer)
+
+        for review_task in review_tasks:
+            await task_project.add_task(role=PLANNER, description=review_task)
+            await planner.step(proj=task_project, timer=timer)
+
+        task_project.serialize(project_folder)
 
     if task_project.finished:
         return task_project.summary

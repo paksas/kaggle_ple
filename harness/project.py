@@ -39,6 +39,11 @@ class Project:
         text = "\n\n".join(self._notes)
         return text
 
+    async def tasks(self) -> list[Task]:
+        """Read the task list: the tasks nobody has taken yet, oldest first, each with its id."""
+        tasks = list(self._tasks)
+        return tasks
+
     async def add_task(self, role: str, description: str) -> None:
         """Add a task to the end of the task list.
 
