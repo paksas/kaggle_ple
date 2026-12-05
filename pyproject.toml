@@ -15,3 +15,8 @@ dependencies = [
 [tool.uv]
 # Flat scripts, not an installable package: uv installs the dependencies only.
 package = false
+
+[dependency-groups]
+dev = [
+    "rich>=15.0.0",
+]

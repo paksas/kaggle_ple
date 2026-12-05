@@ -33,11 +33,8 @@ dev:  ## run all 29 dev tasks and export artifacts/ for submission
 artifacts:  ## validate the committed artifacts/
 	$(KIT_RUN) -m kit artifacts $(ENTRY)
 
-# The run to chart: the latest folder under runs/ unless RUN names another.
-RUN ?= $(lastword $(sort $(wildcard $(ENTRY)/runs/*)))
-
-gantt:  ## chart which agent worked on which task and when: make gantt [RUN=runs/<folder>]
-	cd $(ENTRY) && uv run python -m harness.gantt $(RUN)
+gantt:  ## chart which agent worked on which task and when, from the logs under runs/
+	cd $(ENTRY) && uv run python -m harness.gantt
 
 debug-tasks:  ## Mac only: copy the checks-graded dev tasks to debug-tasks/ with internet left on
 	mkdir -p $(DEBUG_TASKS)
