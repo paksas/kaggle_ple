@@ -1,19 +1,6 @@
 import dataclasses
+import pathlib
 import uuid
-
-SERIALIZED = """\
-The goal:
-{goal}
-
-Summary:
-{summary}
-
-Tasks:
-{tasks}
-
-Scratchpad:
-{scratchpad}
-"""
 
 
 @dataclasses.dataclass
@@ -95,16 +82,26 @@ class Project:
         """The summary the project was finished with; empty until then."""
         return self._summary
 
-    def serialize(self) -> str:
-        """The whole project as text, to save it to a file."""
+    def serialize(self, folder: pathlib.Path) -> None:
+        """Writes the goal, the tasks, the scratchpad and the summary into the folder, a file each."""
+        folder.mkdir(parents=True, exist_ok=True)
+
+        goal_path = folder / "goal.txt"
+        goal_path.write_text(self._goal)
+
+        task_texts = [repr(task) for task in self._tasks]
+        tasks_text = "\n\n".join(task_texts)
+        tasks_path = folder / "tasks.txt"
+        tasks_path.write_text(tasks_text)
+
         scratchpad = "\n\n".join(self._notes)
-        serialized = SERIALIZED.format(
-            goal=self._goal,
-            summary=self._summary,
-            tasks=self._tasks,
-            scratchpad=scratchpad,
-        )
-        return serialized
+        scratchpad_path = folder / "scratchpad.txt"
+        scratchpad_path.write_text(scratchpad)
+
+        # There is no summary before the project is finished.
+        if self._summary is not None:
+            summary_path = folder / "summary.txt"
+            summary_path.write_text(self._summary)
 
     def has_tasks(self) -> bool:
         task_count = len(self._tasks)

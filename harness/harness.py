@@ -1,5 +1,5 @@
-
 import os
+import pathlib
 
 from eval import taskbridge
 from harness import agent
@@ -54,6 +54,8 @@ async def solve(session: taskbridge.Session) -> str:
         await planner.step(proj=task_project, timer=timer)
         await worker.step(proj=task_project, timer=timer)
         await validator.step(proj=task_project, timer=timer)
+
+        task_project.serialize(pathlib.Path("runs/project"))
 
     if task_project.finished:
         return task_project.summary
