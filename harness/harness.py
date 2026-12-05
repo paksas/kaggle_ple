@@ -39,23 +39,21 @@ async def solve(session: taskbridge.Session) -> str:
     timer = session_timer.Timer(session=session, final_summary_seconds=20)
 
     planner = agent.Agent(
-        role=PLANNER, instruction=prompts.PLANNER, tools=task_tools, model=CLAUDE
+        role=PLANNER, instruction=prompts.PLANNER, agent_tools=task_tools, model=CLAUDE
     )
     worker = agent.Agent(
-        role=WORKER, instruction=prompts.WORKER, tools=task_tools, model=CLAUDE
+        role=WORKER, instruction=prompts.WORKER, agent_tools=task_tools, model=CLAUDE
     )
     validator = agent.Agent(
-        role=VALIDATOR, instruction=prompts.VALIDATOR, tools=task_tools, model=CLAUDE
+        role=VALIDATOR, instruction=prompts.VALIDATOR, agent_tools=task_tools, model=CLAUDE
     )
-    logger.info("the goal:\n%s", session.instruction)
 
     while timer.has_time_left() and not task_project.finished:
         if not task_project.has_tasks():
-            logger.info("no task is open: the planner gets the review task")
             await task_project.add_task(role=PLANNER, description=prompts.REVIEW_TASK)
-        await planner.step(project=task_project, timer=timer)
-        await worker.step(project=task_project, timer=timer)
-        await validator.step(project=task_project, timer=timer)
+        await planner.step(proj=task_project, timer=timer)
+        await worker.step(proj=task_project, timer=timer)
+        await validator.step(proj=task_project, timer=timer)
 
     if task_project.finished:
         return task_project.summary
