@@ -1,5 +1,6 @@
 from typing import Awaitable, Callable
 
+from harness import logger
 from harness import models
 from harness import project
 from harness import session_timer
@@ -27,41 +28,45 @@ class Agent:
         self,
         role: str,
         instruction: str,
-        tools: list[Callable[..., Awaitable[str]]],
+        agent_tools: list[Callable[..., Awaitable[str]]],
         model: models.ClaudeModel,
     ) -> None:
         self._role = role
         self._instruction = instruction
-        self._tools = tools
+        self._tools = agent_tools
         self._model = model
 
-    async def step(self, project: project.Project, timer: session_timer.Timer) -> None:
+    async def step(self, proj: project.Project, timer: session_timer.Timer) -> None:
         """Processes a single task.
         
         It samples the oldest task assigned to its role from the project.
         """
-        if not project.has_task(self._role):
+        task = proj.try_take_task(self._role)
+        if task is None:
             return
-        task = project.take_task(self._role)
+
+        log = logger.new_logger(name=self._role, task_id=task.id)
+        log.info("took the task: {%r}", task)
 
         project_tools = [
-            tools.async_method_as_tool(project.scratchpad),
-            tools.async_method_as_tool(project.append_note),
-            tools.async_method_as_tool(project.add_task),
-            tools.async_method_as_tool(project.del_task),
-            tools.async_method_as_tool(project.finish),
+            tools.async_method_as_tool(proj.scratchpad),
+            tools.async_method_as_tool(proj.append_note),
+            tools.async_method_as_tool(proj.add_task),
+            tools.async_method_as_tool(proj.del_task),
+            tools.async_method_as_tool(proj.finish),
         ]
         agent_tools = self._tools + project_tools
 
-        scratchpad = await project.scratchpad()
+        scratchpad = await proj.scratchpad()
         chat_history = [
             BRIEFING.format(
                 instruction=self._instruction,
-                goal=project.goal,
+                goal=proj.goal,
                 scratchpad=scratchpad,
                 task=task,
             )
         ]
+        log.debug("briefing:\n%s", chat_history[0])
 
         while timer.has_time_left():
             prompt = "\n\n".join(chat_history)
@@ -69,14 +74,19 @@ class Agent:
 
             if completion.tool_calls:
                 # tool calling mode - the "agent" is "working"
+                log.debug("the model replied:\n%s", completion.response)
                 chat_history.append(completion.response)
                 for tool_call in completion.tool_calls:
-                    tool_result = await tool_call()
                     formatted_tool_call = tools.tool_call_to_str(tool_call)
+                    log.debug("calls %s", formatted_tool_call)
+                    tool_result = await tool_call()
+                    log.debug("the tool returned:\n%s", tool_result)
                     chat_history.append(formatted_tool_call)
                     chat_history.append(tool_result)
             else:
                 # no tool calls - that's the sign the "agent" stopped "working" and is ready to "respond"
                 note = f"[{self._role}] {task}\n{completion.response}"
-                await project.append_note(note)
+                await proj.append_note(note)
+                log.info("finished the task:\n%s", completion.response)
                 return
+        log.info("ran out of time on the task: %s", task)

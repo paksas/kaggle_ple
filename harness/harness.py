@@ -34,16 +34,24 @@ async def solve(session: taskbridge.Session) -> str:
         tools.async_method_as_tool(filesystem_reader.read_file),
         tools.async_method_as_tool(filesystem_writer.write_file),
     ]
-    planner = agent.Agent(role=PLANNER, instruction=prompts.PLANNER, tools=task_tools, model=CLAUDE)
-    worker = agent.Agent(role=WORKER, instruction=prompts.WORKER, tools=task_tools, model=CLAUDE)
-    validator = agent.Agent(role=VALIDATOR, instruction=prompts.VALIDATOR, tools=task_tools, model=CLAUDE)
-
     task_project = project.Project(goal=session.instruction, roles=[PLANNER, WORKER, VALIDATOR])
 
     timer = session_timer.Timer(session=session, final_summary_seconds=20)
 
+    planner = agent.Agent(
+        role=PLANNER, instruction=prompts.PLANNER, tools=task_tools, model=CLAUDE
+    )
+    worker = agent.Agent(
+        role=WORKER, instruction=prompts.WORKER, tools=task_tools, model=CLAUDE
+    )
+    validator = agent.Agent(
+        role=VALIDATOR, instruction=prompts.VALIDATOR, tools=task_tools, model=CLAUDE
+    )
+    logger.info("the goal:\n%s", session.instruction)
+
     while timer.has_time_left() and not task_project.finished:
         if not task_project.has_tasks():
+            logger.info("no task is open: the planner gets the review task")
             await task_project.add_task(role=PLANNER, description=prompts.REVIEW_TASK)
         await planner.step(project=task_project, timer=timer)
         await worker.step(project=task_project, timer=timer)
@@ -51,6 +59,5 @@ async def solve(session: taskbridge.Session) -> str:
 
     if task_project.finished:
         return task_project.summary
-    # time ran out before anyone finished: the notes are all there is to report
-    scratchpad = await task_project.scratchpad()
-    return scratchpad
+    
+    raise TimeoutError("Run out of time")

@@ -16,7 +16,7 @@ KIT_RUN  = cd $(KIT) && uv run python
 # (.vscode/launch.json) runs these copies instead, which do not ask for it.
 DEBUG_TASKS ?= $(ENTRY)/debug-tasks
 
-.PHONY: check up task dev artifacts debug-tasks
+.PHONY: check up task dev artifacts debug-tasks gantt
 
 check:  ## build, smoke-test and validate the entry
 	$(KIT_RUN) -m kit check $(ENTRY) --env-file $(ENV_FILE)
@@ -32,6 +32,12 @@ dev:  ## run all 29 dev tasks and export artifacts/ for submission
 
 artifacts:  ## validate the committed artifacts/
 	$(KIT_RUN) -m kit artifacts $(ENTRY)
+
+# The run to chart: the latest folder under runs/ unless RUN names another.
+RUN ?= $(lastword $(sort $(wildcard $(ENTRY)/runs/*)))
+
+gantt:  ## chart which agent worked on which task and when: make gantt [RUN=runs/<folder>]
+	cd $(ENTRY) && uv run python -m harness.gantt $(RUN)
 
 debug-tasks:  ## Mac only: copy the checks-graded dev tasks to debug-tasks/ with internet left on
 	mkdir -p $(DEBUG_TASKS)
