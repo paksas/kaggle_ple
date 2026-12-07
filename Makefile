@@ -45,7 +45,7 @@ artifacts:  ## validate the committed artifacts/
 	$(KIT_RUN) -m kit artifacts $(ENTRY)
 
 ui:  ## run a dev task picked in the ui and watch it; or view an earlier run: make ui logs/<folder>
-	cd $(ENTRY) && uv run --env-file $(ENV_FILE) python -m eval.ui $(if $(UI_LOG_FOLDER),--logs $(abspath $(UI_LOG_FOLDER)))
+	cd $(ENTRY) && uv run --env-file $(ENV_FILE) python -m ui $(if $(UI_LOG_FOLDER),--logs $(abspath $(UI_LOG_FOLDER)))
 
 debug-tasks:  ## Mac only: copy the checks-graded dev tasks to debug-tasks/ with internet left on
 	mkdir -p $(DEBUG_TASKS)

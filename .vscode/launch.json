@@ -68,7 +68,7 @@
             "name": "ui",
             "type": "debugpy",
             "request": "launch",
-            "module": "eval.ui",
+            "module": "ui",
             "cwd": "${workspaceFolder}",
             "python": "${workspaceFolder}/.venv/bin/python",
             "envFile": "${workspaceFolder}/local.env",
