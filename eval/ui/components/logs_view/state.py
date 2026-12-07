@@ -34,9 +34,9 @@ class LogsState:
 
     @classmethod
     def load(cls, log_folder: pathlib.Path) -> Self:
-        """Reads every log of the folder that has a record."""
+        """Reads every log in the folder, and in the folders inside it, that has a record."""
         task_logs_of_agents: dict[str, list[TaskLog]] = {}
-        for log_path in log_folder.glob("runs/*/*.log"):
+        for log_path in log_folder.rglob("*.log"):
             # A log that is being written can end in the middle of a character.
             log_text = log_path.read_text(errors="replace")
         

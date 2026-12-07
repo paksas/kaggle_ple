@@ -201,6 +201,22 @@ class LogsStateTests(unittest.TestCase):
         self.assertEqual(agent_names, ["worker"])
         self.assertEqual(descriptions, ["Route the cable tray.", "Size the supports."])
 
+    def test_load_reads_the_logs_of_a_folder_that_holds_them_itself(self):
+        with tempfile.TemporaryDirectory() as folder:
+            task_folder = pathlib.Path(folder) / "runs" / "99999999-00b7-4e0c-bde8-5984c25a85d3"
+            task_folder.mkdir(parents=True)
+            log_path = task_folder / "planner.log"
+            log_path.write_text(
+                "2026-12-05 16:30:00,000 INFO took the task: "
+                "{id: 99999999-00b7-4e0c-bde8-5984c25a85d3; assignee: planner; "
+                "description: Plan the work.}\n"
+            )
+
+            state = components.LogsState.load(task_folder)
+
+        agent_names = [agent.name for agent in state.agents]
+        self.assertEqual(agent_names, ["planner"])
+
     def test_load_skips_a_log_nothing_was_logged_to(self):
         with tempfile.TemporaryDirectory() as folder:
             log_folder = pathlib.Path(folder)
