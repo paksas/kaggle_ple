@@ -15,7 +15,7 @@ class AgentStepTests(unittest.IsolatedAsyncioTestCase):
         model.complete.return_value = claude.CompletionResponse("done", [], None)
 
         worker = agent.Agent(role="worker", instruction="work", agent_tools=[], model=model)
-        await worker.step(task="first", proj=task_project, timer=MagicMock())
+        await worker.step(task="first", proj=task_project, timer=MagicMock(), log=MagicMock())
 
         prompt = model.complete.await_args.args[0]
         self.assertIn("Your task:\nfirst", prompt)
@@ -27,7 +27,7 @@ class AgentStepTests(unittest.IsolatedAsyncioTestCase):
         model.complete.return_value = claude.CompletionResponse("done", [], None)
 
         worker = agent.Agent(role="worker", instruction="work", agent_tools=[], model=model)
-        await worker.step(task="first", proj=task_project, timer=MagicMock())
+        await worker.step(task="first", proj=task_project, timer=MagicMock(), log=MagicMock())
 
         scratchpad = await task_project.scratchpad()
 

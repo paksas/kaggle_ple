@@ -80,17 +80,39 @@ async def agent_loop(
 
     project_folder = pathlib.Path("runs/project")
 
-    await planner.step(task=prompts.BREAK_DOWN_GOAL, proj=task_project, timer=timer)
+    # Breaking the goal down is iteration 0.
+    iteration_index = 0
+    planner_log = logger.new_iteration_logger(name=PLANNER, iteration_index=iteration_index)
+    await planner.step(
+        task=prompts.BREAK_DOWN_GOAL, proj=task_project, timer=timer, log=planner_log
+    )
     task_project.serialize(project_folder)
 
     while timer.has_time_left() and not task_project.finished:
+        iteration_index += 1
         worker_task = task_project.try_take_task(WORKER)
         if worker_task is not None:
-            await worker.step(task=worker_task.description, proj=task_project, timer=timer)
-            await validator.step(task=worker_task.description, proj=task_project, timer=timer)
+            worker_log = logger.new_task_logger(
+                name=WORKER, iteration_index=iteration_index, task_id=worker_task.id
+            )
+            await worker.step(
+                task=worker_task.description, proj=task_project, timer=timer, log=worker_log
+            )
+            validator_log = logger.new_task_logger(
+                name=VALIDATOR, iteration_index=iteration_index, task_id=worker_task.id
+            )
+            await validator.step(
+                task=worker_task.description, proj=task_project, timer=timer, log=validator_log
+            )
 
-        await cleaner.step(task=prompts.DELETE_UNNEEDED_TASKS, proj=task_project, timer=timer)
-        await planner.step(task=prompts.PLAN_NEXT_WORK, proj=task_project, timer=timer)
+        cleaner_log = logger.new_iteration_logger(name=CLEANER, iteration_index=iteration_index)
+        await cleaner.step(
+            task=prompts.DELETE_UNNEEDED_TASKS, proj=task_project, timer=timer, log=cleaner_log
+        )
+        planner_log = logger.new_iteration_logger(name=PLANNER, iteration_index=iteration_index)
+        await planner.step(
+            task=prompts.PLAN_NEXT_WORK, proj=task_project, timer=timer, log=planner_log
+        )
 
         task_project.serialize(project_folder)
 

@@ -1,7 +1,6 @@
-import uuid
+import logging
 from typing import Awaitable, Callable
 
-from harness import logger
 from harness import models
 from harness import project
 from harness import session_timer
@@ -37,12 +36,10 @@ class Agent:
         self._tools = agent_tools
         self._model = model
 
-    async def step(self, task: str, proj: project.Project, timer: session_timer.Timer) -> None:
+    async def step(
+        self, task: str, proj: project.Project, timer: session_timer.Timer, log: logging.Logger
+    ) -> None:
         """Works on the task until the model replies without a tool call or the time runs out."""
-        # Every step is logged into a folder of its own, named by this id.
-        new_id = uuid.uuid4()
-        step_id = str(new_id)
-        log = logger.new_logger(name=self._role, task_id=step_id)
         # The ui reads the description of the task from this record.
         log.info("took the task: {description: %s}", task)
 

@@ -7,10 +7,12 @@ import re
 import weakref
 
 
-# What new_logger writes by and read_logs reads by: the folder of the logs in the folder the
-# harness works in, the log of a name about a task in it, and how a record of a log is written.
+# What the loggers write by and read_logs reads by: the folder of the logs in the folder the
+# harness works in, the folder of an iteration in it, the log of a name in the folder of what it
+# is about, and how a record of a log is written.
 LOGS_FOLDER = "runs"
-LOG_FILE = "{task_id}/{name}.log"
+ITERATION_FOLDER = "iteration_{iteration_index}"
+LOG_FILE = "{name}.log"
 RECORD_FORMAT = "%(asctime)s %(levelname)s %(message)s"
 # A record written in RECORD_FORMAT starts a line with its time and its level.
 RECORD_START = r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}) ([A-Z]+) "
@@ -37,11 +39,34 @@ class Log:
 
 
 def new_logger(name: str, task_id: str) -> logging.Logger:
+    log_folder = pathlib.Path(LOGS_FOLDER) / task_id
+    logger = _new_file_logger(name=name, log_folder=log_folder)
+    return logger
+
+
+def new_iteration_logger(name: str, iteration_index: int) -> logging.Logger:
+    """The logger of an agent whose work in the iteration is no task of the task list."""
+    iteration_folder = ITERATION_FOLDER.format(iteration_index=iteration_index)
+    log_folder = pathlib.Path(LOGS_FOLDER) / iteration_folder
+    logger = _new_file_logger(name=name, log_folder=log_folder)
+    return logger
+
+
+def new_task_logger(name: str, iteration_index: int, task_id: str) -> logging.Logger:
+    """The logger of an agent that works on a task of the task list in the iteration."""
+    iteration_folder = ITERATION_FOLDER.format(iteration_index=iteration_index)
+    # The agents that work on the task share its folder in the iteration's.
+    log_folder = pathlib.Path(LOGS_FOLDER) / iteration_folder / task_id
+    logger = _new_file_logger(name=name, log_folder=log_folder)
+    return logger
+
+
+def _new_file_logger(name: str, log_folder: pathlib.Path) -> logging.Logger:
     logger = logging.Logger(name)
-    log_file = LOG_FILE.format(task_id=task_id, name=name)
-    log_path = pathlib.Path(LOGS_FOLDER) / log_file
     # FileHandler does not create the folder; the loggers of one task share it.
-    os.makedirs(log_path.parent, exist_ok=True)
+    os.makedirs(log_folder, exist_ok=True)
+    log_file = LOG_FILE.format(name=name)
+    log_path = log_folder / log_file
     handler = logging.FileHandler(log_path)
     formatter = logging.Formatter(RECORD_FORMAT)
     handler.setFormatter(formatter)
@@ -52,11 +77,12 @@ def new_logger(name: str, task_id: str) -> logging.Logger:
 
 
 def read_logs(working_folder: pathlib.Path) -> list[Log]:
-    """Reads what the loggers made by new_logger wrote while the harness worked in the folder."""
+    """Reads what the loggers made here wrote while the harness worked in the folder."""
     logs = []
     logs_folder = working_folder / LOGS_FOLDER
-    every_log = LOG_FILE.format(task_id="*", name="*")
-    for log_path in logs_folder.glob(every_log):
+    every_log = LOG_FILE.format(name="*")
+    # A log is as deep as what it is about: a task's folder is in its iteration's.
+    for log_path in logs_folder.rglob(every_log):
         # A log that is being written can end in the middle of a character.
         text = log_path.read_text(errors="replace")
         # What precedes the first record, then the time, the level and the message of each record.
@@ -67,7 +93,8 @@ def read_logs(working_folder: pathlib.Path) -> list[Log]:
             message = message_lines.removesuffix("\n")
             record = Record(time=time, level=level, message=message)
             records.append(record)
-        # LOG_FILE names the folder after the task and the file after the logger.
+        # The file is named after the logger and its folder after the task; an agent that worked
+        # on no task of the list is known by the folder of its iteration.
         log = Log(name=log_path.stem, task_id=log_path.parent.name, text=text, records=records)
         logs.append(log)
     return logs
