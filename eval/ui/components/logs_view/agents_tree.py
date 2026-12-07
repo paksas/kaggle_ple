@@ -1,0 +1,69 @@
+import datetime
+import pathlib
+from typing import Callable
+
+from rich import text
+from textual import widgets
+from textual.widgets import tree
+
+from eval.ui.components.logs_view import state
+
+
+OnAgentSelectedCb = Callable[[str], None]
+
+
+class AgentsTree(widgets.Tree[str]):
+    """The agents, each with the tasks it worked on; the agent the cursor is on is selected."""
+
+    def __init__(self) -> None:
+        super().__init__("agents")
+        self.show_root = False
+        self._on_agent_selected_cb: OnAgentSelectedCb | None = None
+        self._agent_nodes: dict[str, tree.TreeNode[str]] = {}
+        self._task_nodes: dict[pathlib.Path, tree.TreeNode[str]] = {}
+
+    def set_on_agent_selected(self, callback: OnAgentSelectedCb) -> None:
+        """The callback is given the name of each agent selected."""
+        self._on_agent_selected_cb = callback
+
+    def set_agents(self, agents: list[state.Agent]) -> None:
+        """Adds the agents and the tasks that are not in the tree, and updates the others."""
+        for agent in agents:
+            agent_node = self._agent_nodes.get(agent.name)
+            if agent_node is None:
+                # The cursor on an agent or on one of its tasks selects the agent.
+                agent_node = self.root.add(agent.name, data=agent.name, expand=True)
+                self._agent_nodes[agent.name] = agent_node
+
+            for task_log in agent.task_logs:
+                took = task_log.ended - task_log.started
+                took_seconds = took.total_seconds()
+                took_whole_seconds = round(took_seconds)
+                took_rounded = datetime.timedelta(seconds=took_whole_seconds)
+                description = text.Text(task_log.description)
+                description.truncate(50, overflow="ellipsis")
+                failed = task_log.last_level == "ERROR"
+                color = "red" if failed else "default"
+                label = text.Text.assemble(
+                    f"{task_log.started:%H:%M:%S}  {took_rounded}  ",
+                    description,
+                    "  ",
+                    (task_log.last_message, color),
+                )
+
+                task_node = self._task_nodes.get(task_log.path)
+                if task_node is None:
+                    task_node = agent_node.add_leaf(label, data=agent.name)
+                    self._task_nodes[task_log.path] = task_node
+                else:
+                    task_node.set_label(label)
+
+        # The tree has no cursor until it is given one: the first agent is selected then.
+        if agents and self.cursor_line == -1:
+            self.cursor_line = 0
+
+    def on_tree_node_highlighted(self, highlighted: widgets.Tree.NodeHighlighted[str]) -> None:
+        agent_name = highlighted.node.data
+        # Only the root, which is not shown, is no agent's.
+        if agent_name is not None and self._on_agent_selected_cb is not None:
+            self._on_agent_selected_cb(agent_name)

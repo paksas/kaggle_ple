@@ -1,0 +1,33 @@
+from textual import app
+from textual import containers
+from textual import widgets
+
+from eval.ui.components import logs_view
+from eval.ui.components import session_ui
+
+
+class HarnessUI(containers.Vertical):
+    """The render tree of the ui: the session ui above the logs view of the display state."""
+
+    def __init__(self, display_state: logs_view.LogsState) -> None:
+        super().__init__()
+        self._display_state = display_state
+        self.session_ui = session_ui.SessionUI()
+        self.logs_view = logs_view.LogsView()
+
+    def set_display_state(self, display_state: logs_view.LogsState) -> None:
+        self._display_state = display_state
+        # Before the ui is on the screen there is nothing to show it in; on_mount shows it then.
+        if self.is_mounted:
+            self.logs_view.set_display_state(display_state)
+
+    def compose(self) -> app.ComposeResult:
+        header = widgets.Header()
+        yield header
+        yield self.session_ui
+        yield self.logs_view
+        footer = widgets.Footer()
+        yield footer
+
+    def on_mount(self) -> None:
+        self.logs_view.set_display_state(self._display_state)

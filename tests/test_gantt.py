@@ -1,163 +1,192 @@
 import datetime
-import io
 import pathlib
-import tempfile
 import unittest
 
-from rich import console
+from rich import text
+from textual import app
 
-from harness import gantt
+from eval.ui import components
 
 
-class GanttTests(unittest.TestCase):
+class GanttTests(unittest.IsolatedAsyncioTestCase):
 
-    def test_read_task_spans_reads_the_task_the_agent_and_the_times_from_a_log(self):
-        with tempfile.TemporaryDirectory() as folder:
-            runs_folder = pathlib.Path(folder)
-            task_folder = runs_folder / "7fc1406c-7312-4c5d-bab1-304065a20d7a"
-            task_folder.mkdir()
-            log_path = task_folder / "worker.log"
-            log_path.write_text(
-                "2026-12-05 16:38:53,471 INFO took the task: "
-                "{id: 7fc1406c-7312-4c5d-bab1-304065a20d7a; assignee: worker; "
-                "description: Read the drawing sheets.}\n"
-                "2026-12-05 16:38:53,480 DEBUG briefing:\n"
-                "The goal:\n"
-                "Route the cable tray.\n"
-                "2026-12-05 16:39:10,002 INFO finished the task:\n"
-                "Done.\n"
-            )
-
-            task_spans = gantt.read_task_spans(runs_folder)
-
-        expected_span = gantt.TaskSpan(
-            task_id="7fc1406c-7312-4c5d-bab1-304065a20d7a",
-            agent="worker",
-            description="Read the drawing sheets.",
-            started=datetime.datetime(2026, 12, 5, 16, 38, 53, 471000),
-            ended=datetime.datetime(2026, 12, 5, 16, 39, 10, 2000),
-        )
-        self.assertEqual(task_spans, [expected_span])
-
-    def test_read_task_spans_keeps_the_first_line_of_a_longer_description(self):
-        with tempfile.TemporaryDirectory() as folder:
-            runs_folder = pathlib.Path(folder)
-            task_folder = runs_folder / "e1d4cd2d-00b7-4e0c-bde8-5984c25a85d3"
-            task_folder.mkdir()
-            log_path = task_folder / "planner.log"
-            log_path.write_text(
-                "2026-12-05 16:38:53,471 INFO took the task: "
-                "{id: e1d4cd2d-00b7-4e0c-bde8-5984c25a85d3; assignee: planner; "
-                "description: Review the project.\n"
-                "Add the tasks that are left.}\n"
-                "2026-12-05 16:38:54,077 INFO finished the task:\n"
-                "Done.\n"
-            )
-
-            task_spans = gantt.read_task_spans(runs_folder)
-
-        task_span = task_spans[0]
-        self.assertEqual(task_span.description, "Review the project.")
-
-    def test_read_task_spans_does_not_take_a_time_inside_a_message_for_a_record(self):
-        with tempfile.TemporaryDirectory() as folder:
-            runs_folder = pathlib.Path(folder)
-            task_folder = runs_folder / "7fc1406c-7312-4c5d-bab1-304065a20d7a"
-            task_folder.mkdir()
-            log_path = task_folder / "worker.log"
-            log_path.write_text(
-                "2026-12-05 16:38:53,471 INFO took the task: "
-                "{id: 7fc1406c-7312-4c5d-bab1-304065a20d7a; assignee: worker; "
-                "description: Read the drawing sheets.}\n"
-                "2026-12-05 16:39:10,002 DEBUG the tool returned:\n"
-                "2026-12-05 18:00:00,000 is when the drawing was issued\n"
-            )
-
-            task_spans = gantt.read_task_spans(runs_folder)
-
-        task_span = task_spans[0]
-        self.assertEqual(task_span.ended, datetime.datetime(2026, 12, 5, 16, 39, 10, 2000))
-
-    def test_read_task_spans_puts_the_task_taken_first_first(self):
-        with tempfile.TemporaryDirectory() as folder:
-            runs_folder = pathlib.Path(folder)
-            later_folder = runs_folder / "11111111-7312-4c5d-bab1-304065a20d7a"
-            later_folder.mkdir()
-            later_log_path = later_folder / "worker.log"
-            later_log_path.write_text(
-                "2026-12-05 16:40:00,000 INFO took the task: "
-                "{id: 11111111-7312-4c5d-bab1-304065a20d7a; assignee: worker; "
-                "description: Route the cable tray.}\n"
-            )
-            earlier_folder = runs_folder / "99999999-00b7-4e0c-bde8-5984c25a85d3"
-            earlier_folder.mkdir()
-            earlier_log_path = earlier_folder / "planner.log"
-            earlier_log_path.write_text(
-                "2026-12-05 16:30:00,000 INFO took the task: "
-                "{id: 99999999-00b7-4e0c-bde8-5984c25a85d3; assignee: planner; "
-                "description: Plan the work.}\n"
-            )
-
-            task_spans = gantt.read_task_spans(runs_folder)
-
-        agents = [task_span.agent for task_span in task_spans]
-        self.assertEqual(agents, ["planner", "worker"])
-
-    def test_gantt_raises_without_tasks(self):
-        with self.assertRaises(ValueError):
-            gantt.gantt([])
-
-    def test_gantt_names_the_task_the_agent_the_description_and_the_time_axis(self):
-        task_span = gantt.TaskSpan(
-            task_id="7fc1406c-7312-4c5d-bab1-304065a20d7a",
-            agent="worker",
-            description="Read the drawing sheets.",
-            started=datetime.datetime(2026, 12, 5, 10, 0, 0),
-            ended=datetime.datetime(2026, 12, 5, 10, 20, 0),
-        )
-
-        gantt_table = gantt.gantt([task_span])
-
-        rendered_buffer = io.StringIO()
-        test_console = console.Console(file=rendered_buffer, width=100)
-        test_console.print(gantt_table)
-        rendered = rendered_buffer.getvalue()
-        self.assertIn("10:00:00 to 10:20:00", rendered)
-        self.assertIn("│ 7fc1406c │ worker │ Read the drawing sheets.", rendered)
-
-    def test_gantt_draws_each_bar_where_its_task_ran_on_the_shared_time_axis(self):
-        first_span = gantt.TaskSpan(
-            task_id="99999999-00b7-4e0c-bde8-5984c25a85d3",
-            agent="planner",
+    async def test_has_a_lane_for_each_agent_with_its_tasks_on_the_time_axis_the_logs_span(self):
+        planner_log = components.TaskLog(
+            path=pathlib.Path("runs/99999999/planner.log"),
             description="Plan the work.",
-            started=datetime.datetime(2026, 12, 5, 10, 0, 0),
-            ended=datetime.datetime(2026, 12, 5, 10, 10, 0),
+            started=datetime.datetime(2026, 12, 5, 16, 30, 0),
+            ended=datetime.datetime(2026, 12, 5, 16, 35, 0),
+            last_level="INFO",
+            last_message="finished the task:",
+            text="2026-12-05 16:30:00,000 INFO took the task: Plan the work.\n",
         )
-        second_span = gantt.TaskSpan(
-            task_id="11111111-7312-4c5d-bab1-304065a20d7a",
-            agent="worker",
+        tray_log = components.TaskLog(
+            path=pathlib.Path("runs/11111111/worker.log"),
             description="Route the cable tray.",
-            started=datetime.datetime(2026, 12, 5, 10, 10, 0),
-            ended=datetime.datetime(2026, 12, 5, 10, 20, 0),
+            started=datetime.datetime(2026, 12, 5, 16, 40, 0),
+            ended=datetime.datetime(2026, 12, 5, 16, 44, 0),
+            last_level="INFO",
+            last_message="finished the task:",
+            text="2026-12-05 16:40:00,000 INFO took the task: Route the cable tray.\n",
         )
+        supports_log = components.TaskLog(
+            path=pathlib.Path("runs/22222222/worker.log"),
+            description="Size the supports.",
+            started=datetime.datetime(2026, 12, 5, 16, 45, 0),
+            ended=datetime.datetime(2026, 12, 5, 16, 50, 0),
+            last_level="INFO",
+            last_message="finished the task:",
+            text="2026-12-05 16:45:00,000 INFO took the task: Size the supports.\n",
+        )
+        planner = components.Agent(name="planner", task_logs=[planner_log])
+        worker = components.Agent(name="worker", task_logs=[tray_log, supports_log])
+        gantt = components.Gantt()
 
-        gantt_table = gantt.gantt([first_span, second_span])
+        class Host(app.App[None]):
+            def compose(self) -> app.ComposeResult:
+                yield gantt
 
-        rendered_buffer = io.StringIO()
-        test_console = console.Console(file=rendered_buffer, width=100)
-        test_console.print(gantt_table)
-        rendered = rendered_buffer.getvalue()
-        lines = rendered.splitlines()
-        rows = [line for line in lines if line.startswith("│")]
-        first_cells = rows[0].split("│")
-        second_cells = rows[1].split("│")
-        # A cell is padded with one space on each side.
-        first_bar = first_cells[4][1:-1]
-        second_bar = second_cells[4][1:-1]
-        self.assertTrue(first_bar.startswith("█"))
-        self.assertTrue(first_bar.endswith(" "))
-        self.assertTrue(second_bar.startswith(" "))
-        self.assertTrue(second_bar.endswith("█"))
+        host = Host()
+
+        async with host.run_test() as pilot:
+            await pilot.pause()
+            gantt.set_agents([planner, worker])
+            await pilot.pause()
+
+            worker_name = gantt.get_cell("worker", "agent")
+            worker_lane = gantt.get_cell("worker", "timeline")
+            self.assertEqual(gantt.row_count, 2)
+            self.assertEqual(gantt.border_title, "16:30:00 to 16:50:00")
+            self.assertEqual(worker_name, "worker")
+            # The axis is 20 minutes long and the lane 40 cells, so a cell is half a minute.
+            self.assertEqual(worker_lane.plain, " " * 40)
+            self.assertEqual(
+                worker_lane.spans, [text.Span(20, 28, "reverse"), text.Span(30, 40, "reverse")]
+            )
+
+    async def test_moves_the_tasks_when_a_later_task_makes_the_axis_longer(self):
+        planner_log = components.TaskLog(
+            path=pathlib.Path("runs/99999999/planner.log"),
+            description="Plan the work.",
+            started=datetime.datetime(2026, 12, 5, 16, 30, 0),
+            ended=datetime.datetime(2026, 12, 5, 16, 35, 0),
+            last_level="INFO",
+            last_message="finished the task:",
+            text="2026-12-05 16:30:00,000 INFO took the task: Plan the work.\n",
+        )
+        tray_log = components.TaskLog(
+            path=pathlib.Path("runs/11111111/worker.log"),
+            description="Route the cable tray.",
+            started=datetime.datetime(2026, 12, 5, 16, 40, 0),
+            ended=datetime.datetime(2026, 12, 5, 16, 50, 0),
+            last_level="INFO",
+            last_message="finished the task:",
+            text="2026-12-05 16:40:00,000 INFO took the task: Route the cable tray.\n",
+        )
+        planner = components.Agent(name="planner", task_logs=[planner_log])
+        worker = components.Agent(name="worker", task_logs=[tray_log])
+        gantt = components.Gantt()
+
+        class Host(app.App[None]):
+            def compose(self) -> app.ComposeResult:
+                yield gantt
+
+        host = Host()
+
+        async with host.run_test() as pilot:
+            await pilot.pause()
+            gantt.set_agents([planner])
+            await pilot.pause()
+            planner_lane_at_first = gantt.get_cell("planner", "timeline")
+            gantt.set_agents([planner, worker])
+            await pilot.pause()
+
+            planner_lane = gantt.get_cell("planner", "timeline")
+            self.assertEqual(gantt.row_count, 2)
+            self.assertEqual(planner_lane_at_first.spans, [text.Span(0, 40, "reverse")])
+            self.assertEqual(planner_lane.spans, [text.Span(0, 10, "reverse")])
+
+    async def test_draws_a_task_that_ends_with_an_error_in_red(self):
+        session_log = components.TaskLog(
+            path=pathlib.Path("runs/session/session.log"),
+            description="Agent loop error: LookupError('there is no task 12')",
+            started=datetime.datetime(2026, 12, 5, 16, 40, 0),
+            ended=datetime.datetime(2026, 12, 5, 16, 40, 0),
+            last_level="ERROR",
+            last_message="Agent loop error: LookupError('there is no task 12')",
+            text="2026-12-05 16:40:00,000 ERROR Agent loop error: LookupError('no task 12')\n",
+        )
+        session = components.Agent(name="session", task_logs=[session_log])
+        gantt = components.Gantt()
+
+        class Host(app.App[None]):
+            def compose(self) -> app.ComposeResult:
+                yield gantt
+
+        host = Host()
+
+        async with host.run_test() as pilot:
+            await pilot.pause()
+            gantt.set_agents([session])
+            await pilot.pause()
+
+            session_lane = gantt.get_cell("session", "timeline")
+            # A task that took no time still has a cell.
+            self.assertEqual(session_lane.spans, [text.Span(0, 1, "on red")])
+
+    async def test_gives_a_task_that_starts_at_the_end_of_the_axis_the_last_cell(self):
+        planner_log = components.TaskLog(
+            path=pathlib.Path("runs/99999999/planner.log"),
+            description="Plan the work.",
+            started=datetime.datetime(2026, 12, 5, 16, 30, 0),
+            ended=datetime.datetime(2026, 12, 5, 16, 35, 0),
+            last_level="INFO",
+            last_message="finished the task:",
+            text="2026-12-05 16:30:00,000 INFO took the task: Plan the work.\n",
+        )
+        tray_log = components.TaskLog(
+            path=pathlib.Path("runs/11111111/worker.log"),
+            description="Route the cable tray.",
+            started=datetime.datetime(2026, 12, 5, 16, 35, 0),
+            ended=datetime.datetime(2026, 12, 5, 16, 35, 0),
+            last_level="INFO",
+            last_message="took the task: Route the cable tray.",
+            text="2026-12-05 16:35:00,000 INFO took the task: Route the cable tray.\n",
+        )
+        planner = components.Agent(name="planner", task_logs=[planner_log])
+        worker = components.Agent(name="worker", task_logs=[tray_log])
+        gantt = components.Gantt()
+
+        class Host(app.App[None]):
+            def compose(self) -> app.ComposeResult:
+                yield gantt
+
+        host = Host()
+
+        async with host.run_test() as pilot:
+            await pilot.pause()
+            gantt.set_agents([planner, worker])
+            await pilot.pause()
+
+            worker_lane = gantt.get_cell("worker", "timeline")
+            self.assertEqual(worker_lane.spans, [text.Span(39, 40, "reverse")])
+
+    async def test_has_no_lane_without_agents_and_takes_no_keys(self):
+        gantt = components.Gantt()
+
+        class Host(app.App[None]):
+            def compose(self) -> app.ComposeResult:
+                yield gantt
+
+        host = Host()
+
+        async with host.run_test() as pilot:
+            await pilot.pause()
+            gantt.set_agents([])
+            await pilot.pause()
+
+            self.assertEqual(gantt.row_count, 0)
+            self.assertFalse(gantt.focusable)
 
 
 if __name__ == "__main__":

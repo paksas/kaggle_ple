@@ -19,4 +19,5 @@ package = false
 [dependency-groups]
 dev = [
     "rich>=15.0.0",
+    "textual>=8.2.8",
 ]
