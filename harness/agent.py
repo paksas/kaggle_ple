@@ -1,3 +1,4 @@
+import uuid
 from typing import Awaitable, Callable
 
 from harness import logger
@@ -22,7 +23,7 @@ Your task:
 
 
 class Agent:
-    """Takes a task addressed to its role and works on it following its instruction."""
+    """Works on the task it is given, following its instruction."""
 
     def __init__(
         self,
@@ -36,17 +37,14 @@ class Agent:
         self._tools = agent_tools
         self._model = model
 
-    async def step(self, proj: project.Project, timer: session_timer.Timer) -> project.Task | None:
-        """Processes a single task and returns it; None if it has no task.
-        
-        It samples the oldest task assigned to its role from the project.
-        """
-        task = proj.try_take_task(self._role)
-        if task is None:
-            return None
-
-        log = logger.new_logger(name=self._role, task_id=task.id)
-        log.info("took the task: {%r}", task)
+    async def step(self, task: str, proj: project.Project, timer: session_timer.Timer) -> None:
+        """Works on the task until the model replies without a tool call or the time runs out."""
+        # Every step is logged into a folder of its own, named by this id.
+        new_id = uuid.uuid4()
+        step_id = str(new_id)
+        log = logger.new_logger(name=self._role, task_id=step_id)
+        # The ui reads the description of the task from this record.
+        log.info("took the task: {description: %s}", task)
 
         project_tools = [
             tools.async_method_as_tool(proj.scratchpad),
@@ -91,6 +89,5 @@ class Agent:
                 note = f"[{self._role}] {task}\n{completion.response}"
                 await proj.append_note(note)
                 log.info("finished the task:\n%s", completion.response)
-                return task
+                return
         log.info("ran out of time on the task: %s", task)
-        return task

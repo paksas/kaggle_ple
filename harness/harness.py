@@ -80,21 +80,17 @@ async def agent_loop(
 
     project_folder = pathlib.Path("runs/project")
 
-    await task_project.add_task(role=PLANNER, description=prompts.BREAK_DOWN_GOAL)
-    await planner.step(proj=task_project, timer=timer)
+    await planner.step(task=prompts.BREAK_DOWN_GOAL, proj=task_project, timer=timer)
     task_project.serialize(project_folder)
 
     while timer.has_time_left() and not task_project.finished:
-        worker_task = await worker.step(proj=task_project, timer=timer)
+        worker_task = task_project.try_take_task(WORKER)
         if worker_task is not None:
-            await task_project.add_task(role=VALIDATOR, description=worker_task.description)
-            await validator.step(proj=task_project, timer=timer)
+            await worker.step(task=worker_task.description, proj=task_project, timer=timer)
+            await validator.step(task=worker_task.description, proj=task_project, timer=timer)
 
-        await task_project.add_task(role=CLEANER, description=prompts.DELETE_UNNEEDED_TASKS)
-        await cleaner.step(proj=task_project, timer=timer)
-
-        await task_project.add_task(role=PLANNER, description=prompts.PLAN_NEXT_WORK)
-        await planner.step(proj=task_project, timer=timer)
+        await cleaner.step(task=prompts.DELETE_UNNEEDED_TASKS, proj=task_project, timer=timer)
+        await planner.step(task=prompts.PLAN_NEXT_WORK, proj=task_project, timer=timer)
 
         task_project.serialize(project_folder)
 
