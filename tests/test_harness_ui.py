@@ -1,5 +1,4 @@
 import datetime
-import pathlib
 import unittest
 
 from textual import app
@@ -37,7 +36,7 @@ class HarnessUITests(unittest.IsolatedAsyncioTestCase):
 
     async def test_shows_the_logs_of_the_display_state_it_was_made_with(self):
         worker_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 45, 0),
@@ -64,7 +63,7 @@ class HarnessUITests(unittest.IsolatedAsyncioTestCase):
 
     async def test_shows_the_logs_of_a_display_state_set_while_it_is_on_the_screen(self):
         worker_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 45, 0),
@@ -73,7 +72,7 @@ class HarnessUITests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:40:00,000 INFO took the task: Route the cable tray.\n",
         )
         validator_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/validator.log"),
+            task_id="11111111",
             description="Check the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 45, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 50, 0),
@@ -106,7 +105,7 @@ class HarnessUITests(unittest.IsolatedAsyncioTestCase):
 
     async def test_shows_the_logs_of_a_display_state_set_before_it_is_on_the_screen(self):
         worker_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 45, 0),

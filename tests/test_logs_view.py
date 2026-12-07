@@ -36,7 +36,7 @@ class LogsViewTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_gives_each_agent_of_the_state_a_node_in_the_tree_and_a_lane_in_the_gantt(self):
         planner_log = components.TaskLog(
-            path=pathlib.Path("runs/99999999/planner.log"),
+            task_id="99999999",
             description="Plan the work.",
             started=datetime.datetime(2026, 12, 5, 16, 30, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 35, 0),
@@ -45,7 +45,7 @@ class LogsViewTests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:30:00,000 INFO took the task: Plan the work.\n",
         )
         tray_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 45, 0),
@@ -98,7 +98,7 @@ class LogsStateTests(unittest.TestCase):
             state = components.LogsState.load(log_folder)
 
         expected_log = components.TaskLog(
-            path=log_path,
+            task_id="7fc1406c-7312-4c5d-bab1-304065a20d7a",
             description="Read the drawing sheets.",
             started=datetime.datetime(2026, 12, 5, 16, 38, 53, 471000),
             ended=datetime.datetime(2026, 12, 5, 16, 39, 10, 2000),
@@ -200,22 +200,6 @@ class LogsStateTests(unittest.TestCase):
         descriptions = [task_log.description for task_log in worker.task_logs]
         self.assertEqual(agent_names, ["worker"])
         self.assertEqual(descriptions, ["Route the cable tray.", "Size the supports."])
-
-    def test_load_reads_the_logs_of_a_folder_that_holds_them_itself(self):
-        with tempfile.TemporaryDirectory() as folder:
-            task_folder = pathlib.Path(folder) / "runs" / "99999999-00b7-4e0c-bde8-5984c25a85d3"
-            task_folder.mkdir(parents=True)
-            log_path = task_folder / "planner.log"
-            log_path.write_text(
-                "2026-12-05 16:30:00,000 INFO took the task: "
-                "{id: 99999999-00b7-4e0c-bde8-5984c25a85d3; assignee: planner; "
-                "description: Plan the work.}\n"
-            )
-
-            state = components.LogsState.load(task_folder)
-
-        agent_names = [agent.name for agent in state.agents]
-        self.assertEqual(agent_names, ["planner"])
 
     def test_load_skips_a_log_nothing_was_logged_to(self):
         with tempfile.TemporaryDirectory() as folder:

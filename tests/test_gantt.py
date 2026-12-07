@@ -1,5 +1,4 @@
 import datetime
-import pathlib
 import unittest
 
 from rich import text
@@ -12,7 +11,7 @@ class GanttTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_has_a_lane_for_each_agent_with_its_tasks_on_the_time_axis_the_logs_span(self):
         planner_log = components.TaskLog(
-            path=pathlib.Path("runs/99999999/planner.log"),
+            task_id="99999999",
             description="Plan the work.",
             started=datetime.datetime(2026, 12, 5, 16, 30, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 35, 0),
@@ -21,7 +20,7 @@ class GanttTests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:30:00,000 INFO took the task: Plan the work.\n",
         )
         tray_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 44, 0),
@@ -30,7 +29,7 @@ class GanttTests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:40:00,000 INFO took the task: Route the cable tray.\n",
         )
         supports_log = components.TaskLog(
-            path=pathlib.Path("runs/22222222/worker.log"),
+            task_id="22222222",
             description="Size the supports.",
             started=datetime.datetime(2026, 12, 5, 16, 45, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 50, 0),
@@ -66,7 +65,7 @@ class GanttTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_moves_the_tasks_when_a_later_task_makes_the_axis_longer(self):
         planner_log = components.TaskLog(
-            path=pathlib.Path("runs/99999999/planner.log"),
+            task_id="99999999",
             description="Plan the work.",
             started=datetime.datetime(2026, 12, 5, 16, 30, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 35, 0),
@@ -75,7 +74,7 @@ class GanttTests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:30:00,000 INFO took the task: Plan the work.\n",
         )
         tray_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 50, 0),
@@ -108,7 +107,7 @@ class GanttTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_draws_a_task_that_ends_with_an_error_in_red(self):
         session_log = components.TaskLog(
-            path=pathlib.Path("runs/session/session.log"),
+            task_id="session",
             description="Agent loop error: LookupError('there is no task 12')",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 40, 0),
@@ -136,7 +135,7 @@ class GanttTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_gives_a_task_that_starts_at_the_end_of_the_axis_the_last_cell(self):
         planner_log = components.TaskLog(
-            path=pathlib.Path("runs/99999999/planner.log"),
+            task_id="99999999",
             description="Plan the work.",
             started=datetime.datetime(2026, 12, 5, 16, 30, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 35, 0),
@@ -145,7 +144,7 @@ class GanttTests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:30:00,000 INFO took the task: Plan the work.\n",
         )
         tray_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 35, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 35, 0),

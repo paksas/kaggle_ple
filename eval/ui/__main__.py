@@ -8,6 +8,7 @@ import pathlib
 from eval.ui import app_core
 from eval.ui import components
 from eval.ui import controllers
+from harness import logger
 
 
 async def main(args: argparse.Namespace) -> None:
@@ -36,7 +37,10 @@ async def main(args: argparse.Namespace) -> None:
         ui_root.set_display_state(reloaded_state)
         agent_log_controller.set_display_state(reloaded_state)
 
-    logs_monitor = controllers.FolderChangeMonitor(folder=log_folder, on_changed=reload_logs)
+    # The harness writes its logs to the logger's folder in the folder it works in.
+    logs_monitor = controllers.FolderChangeMonitor(
+        folder=log_folder / logger.LOGS_FOLDER, on_changed=reload_logs
+    )
     task_app.add_timer(logs_monitor, seconds=1)
 
     if run_task:

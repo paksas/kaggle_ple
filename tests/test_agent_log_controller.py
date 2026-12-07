@@ -1,5 +1,4 @@
 import datetime
-import pathlib
 import unittest
 from typing import Callable
 
@@ -24,7 +23,7 @@ class AgentLogControllerTests(unittest.IsolatedAsyncioTestCase):
                 shown.append((title, log_text))
 
         planner_log = components.TaskLog(
-            path=pathlib.Path("runs/99999999/planner.log"),
+            task_id="99999999",
             description="Plan the work.",
             started=datetime.datetime(2026, 12, 5, 16, 30, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 35, 0),
@@ -33,7 +32,7 @@ class AgentLogControllerTests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:30:00,000 INFO took the task: Plan the work.\n",
         )
         tray_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 45, 0),
@@ -42,7 +41,7 @@ class AgentLogControllerTests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:40:00,000 INFO took the task: Route the cable tray.\n",
         )
         supports_log = components.TaskLog(
-            path=pathlib.Path("runs/22222222/worker.log"),
+            task_id="22222222",
             description="Size the supports.",
             started=datetime.datetime(2026, 12, 5, 16, 45, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 50, 0),
@@ -82,7 +81,7 @@ class AgentLogControllerTests(unittest.IsolatedAsyncioTestCase):
                 shown.append((title, log_text))
 
         tray_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 45, 0),
@@ -116,7 +115,7 @@ class AgentLogControllerTests(unittest.IsolatedAsyncioTestCase):
                 shown.append((title, log_text))
 
         tray_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 40, 0),
@@ -125,7 +124,7 @@ class AgentLogControllerTests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:40:00,000 INFO took the task: Route the cable tray.\n",
         )
         grown_tray_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 45, 0),
@@ -160,7 +159,7 @@ class AgentLogControllerTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_in_the_ui_the_agent_log_shows_the_log_of_the_agent_the_cursor_is_on(self):
         planner_log = components.TaskLog(
-            path=pathlib.Path("runs/99999999/planner.log"),
+            task_id="99999999",
             description="Plan the work.",
             started=datetime.datetime(2026, 12, 5, 16, 30, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 35, 0),
@@ -169,7 +168,7 @@ class AgentLogControllerTests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:30:00,000 INFO took the task: Plan the work.\n",
         )
         tray_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 45, 0),

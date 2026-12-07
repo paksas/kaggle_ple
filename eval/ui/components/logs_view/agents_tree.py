@@ -1,5 +1,4 @@
 import datetime
-import pathlib
 from typing import Callable
 
 from rich import text
@@ -20,7 +19,7 @@ class AgentsTree(widgets.Tree[str]):
         self.show_root = False
         self._on_agent_selected_cb: OnAgentSelectedCb | None = None
         self._agent_nodes: dict[str, tree.TreeNode[str]] = {}
-        self._task_nodes: dict[pathlib.Path, tree.TreeNode[str]] = {}
+        self._task_nodes: dict[tuple[str, str], tree.TreeNode[str]] = {}
 
     def set_on_agent_selected(self, callback: OnAgentSelectedCb) -> None:
         """The callback is given the name of each agent selected."""
@@ -51,10 +50,12 @@ class AgentsTree(widgets.Tree[str]):
                     (task_log.last_message, color),
                 )
 
-                task_node = self._task_nodes.get(task_log.path)
+                # Agents can work on the same task, each with a log of its own.
+                task_key = (agent.name, task_log.task_id)
+                task_node = self._task_nodes.get(task_key)
                 if task_node is None:
                     task_node = agent_node.add_leaf(label, data=agent.name)
-                    self._task_nodes[task_log.path] = task_node
+                    self._task_nodes[task_key] = task_node
                 else:
                     task_node.set_label(label)
 

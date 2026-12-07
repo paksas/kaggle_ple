@@ -1,5 +1,4 @@
 import datetime
-import pathlib
 import unittest
 
 from textual import app
@@ -11,7 +10,7 @@ class AgentsTreeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_has_a_node_for_each_agent_with_a_leaf_for_each_of_its_tasks(self):
         planner_log = components.TaskLog(
-            path=pathlib.Path("runs/99999999/planner.log"),
+            task_id="99999999",
             description="Plan the work.",
             started=datetime.datetime(2026, 12, 5, 16, 30, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 35, 0),
@@ -20,7 +19,7 @@ class AgentsTreeTests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:30:00,000 INFO took the task: Plan the work.\n",
         )
         tray_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 45, 0),
@@ -29,7 +28,7 @@ class AgentsTreeTests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:40:00,000 INFO took the task: Route the cable tray.\n",
         )
         supports_log = components.TaskLog(
-            path=pathlib.Path("runs/22222222/worker.log"),
+            task_id="22222222",
             description="Size the supports.",
             started=datetime.datetime(2026, 12, 5, 16, 45, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 50, 30),
@@ -68,7 +67,7 @@ class AgentsTreeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_adds_a_leaf_for_a_task_given_later_and_keeps_the_cursor_where_it_is(self):
         planner_log = components.TaskLog(
-            path=pathlib.Path("runs/99999999/planner.log"),
+            task_id="99999999",
             description="Plan the work.",
             started=datetime.datetime(2026, 12, 5, 16, 30, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 35, 0),
@@ -77,7 +76,7 @@ class AgentsTreeTests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:30:00,000 INFO took the task: Plan the work.\n",
         )
         tray_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 45, 0),
@@ -86,7 +85,7 @@ class AgentsTreeTests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:40:00,000 INFO took the task: Route the cable tray.\n",
         )
         supports_log = components.TaskLog(
-            path=pathlib.Path("runs/22222222/worker.log"),
+            task_id="22222222",
             description="Size the supports.",
             started=datetime.datetime(2026, 12, 5, 16, 45, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 50, 0),
@@ -135,7 +134,7 @@ class AgentsTreeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_updates_the_leaf_of_a_task_whose_log_has_grown(self):
         tray_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 40, 0),
@@ -144,7 +143,7 @@ class AgentsTreeTests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:40:00,000 INFO took the task: Route the cable tray.\n",
         )
         grown_tray_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 45, 0),
@@ -181,7 +180,7 @@ class AgentsTreeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_shows_the_last_record_of_a_task_that_ends_with_an_error_in_red(self):
         session_log = components.TaskLog(
-            path=pathlib.Path("runs/session/session.log"),
+            task_id="session",
             description="Agent loop error: LookupError('there is no task 12')",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 40, 0),
@@ -212,7 +211,7 @@ class AgentsTreeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cuts_a_description_longer_than_50_characters_short(self):
         tray_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray from the switchgear room to the pump house roof.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 45, 0),
@@ -244,7 +243,7 @@ class AgentsTreeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_selects_the_first_agent_when_it_is_given_agents(self):
         planner_log = components.TaskLog(
-            path=pathlib.Path("runs/99999999/planner.log"),
+            task_id="99999999",
             description="Plan the work.",
             started=datetime.datetime(2026, 12, 5, 16, 30, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 35, 0),
@@ -253,7 +252,7 @@ class AgentsTreeTests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:30:00,000 INFO took the task: Plan the work.\n",
         )
         tray_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 45, 0),
@@ -282,7 +281,7 @@ class AgentsTreeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_gives_the_callback_the_agent_of_the_node_or_the_task_the_cursor_is_on(self):
         planner_log = components.TaskLog(
-            path=pathlib.Path("runs/99999999/planner.log"),
+            task_id="99999999",
             description="Plan the work.",
             started=datetime.datetime(2026, 12, 5, 16, 30, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 35, 0),
@@ -291,7 +290,7 @@ class AgentsTreeTests(unittest.IsolatedAsyncioTestCase):
             text="2026-12-05 16:30:00,000 INFO took the task: Plan the work.\n",
         )
         tray_log = components.TaskLog(
-            path=pathlib.Path("runs/11111111/worker.log"),
+            task_id="11111111",
             description="Route the cable tray.",
             started=datetime.datetime(2026, 12, 5, 16, 40, 0),
             ended=datetime.datetime(2026, 12, 5, 16, 45, 0),

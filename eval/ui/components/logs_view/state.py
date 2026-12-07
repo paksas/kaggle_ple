@@ -1,15 +1,16 @@
 import dataclasses
 import datetime
 import pathlib
-import re
 from typing import Self
+
+from harness import logger
 
 
 @dataclasses.dataclass
 class TaskLog:
     """What an agent logged while it worked on one task."""
 
-    path: pathlib.Path
+    task_id: str
     description: str
     started: datetime.datetime
     ended: datetime.datetime
@@ -34,39 +35,32 @@ class LogsState:
 
     @classmethod
     def load(cls, log_folder: pathlib.Path) -> Self:
-        """Reads every log in the folder, and in the folders inside it, that has a record."""
+        """The logs the harness's loggers wrote while it worked in the folder."""
         task_logs_of_agents: dict[str, list[TaskLog]] = {}
-        for log_path in log_folder.rglob("*.log"):
-            # A log that is being written can end in the middle of a character.
-            log_text = log_path.read_text(errors="replace")
-        
-            log_line_start_pattern = r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}) ([A-Z]+) (.*)$"
-            records = re.findall(
-                log_line_start_pattern,
-                log_text,
-                flags=re.MULTILINE,
-            )
-            if not records:
+        logs = logger.read_logs(log_folder)
+        for log in logs:
+            if not log.records:
                 continue
 
-            first_stamp, _, first_message = records[0]
-            last_stamp, last_level, last_message = records[-1]
-            started = datetime.datetime.strptime(first_stamp, "%Y-%m-%d %H:%M:%S,%f")
-            ended = datetime.datetime.strptime(last_stamp, "%Y-%m-%d %H:%M:%S,%f")
+            first_record = log.records[0]
+            last_record = log.records[-1]
+            # A message can go on for lines; the first says what it is about.
+            first_message, _, _ = first_record.message.partition("\n")
+            last_message, _, _ = last_record.message.partition("\n")
             around_description = first_message.split("description: ", 1)
             description = around_description[-1]
             description = description.removesuffix("}")
             loaded_log = TaskLog(
-                path=log_path,
+                task_id=log.task_id,
                 description=description,
-                started=started,
-                ended=ended,
-                last_level=last_level,
+                started=first_record.time,
+                ended=last_record.time,
+                last_level=last_record.level,
                 last_message=last_message,
-                text=log_text,
+                text=log.text,
             )
-            # An agent's log of a task is the file named after the agent in the task's folder.
-            agent_task_logs = task_logs_of_agents.setdefault(log_path.stem, [])
+            # The logger of an agent has the agent's name.
+            agent_task_logs = task_logs_of_agents.setdefault(log.name, [])
             agent_task_logs.append(loaded_log)
 
         agents = []
