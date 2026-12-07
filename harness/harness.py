@@ -3,6 +3,7 @@ import pathlib
 
 from eval import taskbridge
 from harness import agent
+from harness import logger
 from harness import models
 from harness import project
 from harness import prompts
@@ -26,6 +27,19 @@ VALIDATOR = "validator"
 
 async def solve(session: taskbridge.Session) -> str:
     """Runs the session's task with Claude and returns the final message."""
+    
+    session_logger = logger.new_logger(name="session", task_id="session")
+    try:
+        return await agent_loop(session)
+    except Exception as e:
+        session_logger.exception("Agent loop error: %r",e)
+        raise
+
+
+async def agent_loop(
+        session: taskbridge.Session
+    ) -> str:
+
     task_bash = tools.TaskBash(session)
     filesystem_reader = tools.ReadTaskFilesystem(session)
     filesystem_writer = tools.WriteTaskFilesystem(session)
@@ -55,7 +69,7 @@ async def solve(session: taskbridge.Session) -> str:
         prompts.ADD_MISSING_TASKS,
         prompts.FINISH_IF_DONE,
     ]
-
+    
     await task_project.add_task(role=PLANNER, description=prompts.BREAK_DOWN_GOAL)
     await planner.step(proj=task_project, timer=timer)
     task_project.serialize(project_folder)

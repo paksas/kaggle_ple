@@ -5,6 +5,8 @@
 __pycache__/
 *.pyc
 runs/
+# A folder per run of ./agent: the logs of the harness, the kit's runner and each agent.
+logs/
 # Copies of dev tasks for the debugger (make debug-tasks).
 debug-tasks/
 .DS_Store
