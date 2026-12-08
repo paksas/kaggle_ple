@@ -1,20 +1,24 @@
 import pathlib
 import sys
+from typing import Callable
 
+from harness import logger
 from ui import app_core
 from ui import components
 from ui import tools
+
+
+OnLogFolderSetCb = Callable[[pathlib.Path], None]
 
 
 class SessionController(app_core.Controller):
     """Has a dev task picked in the session ui, then runs it: the harness and the kit's runner."""
 
     def __init__(
-        self, session_ui: components.SessionUI, repository: pathlib.Path, log_folder: pathlib.Path
-    ) -> None:
+        self, session_ui: components.SessionUI, repository: pathlib.Path) -> None:
         self._session_ui = session_ui
         self._repository = repository
-        self._log_folder = log_folder
+        self._on_log_folder_set_cbs: list[OnLogFolderSetCb] = []
         # The harness, then the kit's runner, once a task is picked.
         self._processes: list[tools.ProcessRunner] = []
 
@@ -28,20 +32,25 @@ class SessionController(app_core.Controller):
         self._session_ui.set_on_task_selected(self._set_task_selected)
         self._session_ui.show(True)
 
+    def add_on_log_folder_set(self, callback: OnLogFolderSetCb) -> None:
+        self._on_log_folder_set_cbs.append(callback)
+
     def _set_task_selected(self, task_id: str) -> None:
         self._session_ui.show(False)
+        logger.set_log_folder(task_id)
+        log_folder = logger.root_dir()
+        for on_log_folder_set_cb in self._on_log_folder_set_cbs:
+            on_log_folder_set_cb(log_folder)
         self._start_task(task_id)
 
     def _start_task(self, task_id: str) -> None:
-        self._log_folder.mkdir(parents=True)
         serve_file = self._repository / "eval" / "serve.py"
         serve_file_argument = str(serve_file)
         harness = tools.ProcessRunner(
             command=[sys.executable, serve_file_argument, "--log_name", task_id],
             # The harness writes its logs to runs/ under the folder it works in.
-            working_folder=self._log_folder,
+            working_folder=".",
             own_environment={"PORT": "8765"},
-            output_path=self._log_folder / "harness.out",
         )
 
         # The Makefile's `task` recipe, with --url in place of the entry.
@@ -68,7 +77,6 @@ class SessionController(app_core.Controller):
             # Harbor builds and runs everything as linux/amd64, but the kit builds the task's image
             # without saying so. On Apple silicon that gives an arm64 image the grading cannot find.
             own_environment={"DOCKER_DEFAULT_PLATFORM": "linux/amd64"},
-            output_path=self._log_folder / "runner.out",
         )
         self._processes = [harness, runner]
 

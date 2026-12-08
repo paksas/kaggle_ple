@@ -7,12 +7,18 @@ from ui import app_core
 class FolderChangeMonitor(app_core.Timer):
     """On a tick, calls on_changed if what is under the folder is not as on the tick before."""
 
-    def __init__(self, folder: pathlib.Path, on_changed: Callable[[], None]) -> None:
-        self._folder = folder
+    def __init__(self, on_changed: Callable[[], None]) -> None:
+        self._folder: pathlib.Path | None = None
         self._on_changed = on_changed
         self._seen: dict[pathlib.Path, tuple[int, int]] = {}
 
+    def set_folder(self, folder: pathlib.Path) -> None:
+        self._folder = folder
+
     def tick(self) -> None:
+        if self._folder is None:
+            return
+        
         found = {}
         for path in self._folder.rglob("*"):
             try:

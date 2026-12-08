@@ -7,6 +7,14 @@ from ui import controllers
 
 class FolderChangeMonitorTests(unittest.TestCase):
 
+    def test_tick_does_not_call_on_changed_before_a_folder_is_set(self):
+        changes = []
+        monitor = controllers.FolderChangeMonitor(on_changed=lambda: changes.append("changed"))
+
+        monitor.tick()
+
+        self.assertEqual(changes, [])
+
     def test_tick_calls_on_changed_for_a_file_that_is_there(self):
         with tempfile.TemporaryDirectory() as temp_folder:
             folder = pathlib.Path(temp_folder)
@@ -15,9 +23,8 @@ class FolderChangeMonitorTests(unittest.TestCase):
             log_path = task_folder / "worker.log"
             log_path.write_text("2026-12-05 16:38:53,471 INFO took the task\n")
             changes = []
-            monitor = controllers.FolderChangeMonitor(
-                folder, on_changed=lambda: changes.append("changed")
-            )
+            monitor = controllers.FolderChangeMonitor(on_changed=lambda: changes.append("changed"))
+            monitor.set_folder(folder)
 
             monitor.tick()
 
@@ -27,9 +34,8 @@ class FolderChangeMonitorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_folder:
             folder = pathlib.Path(temp_folder)
             changes = []
-            monitor = controllers.FolderChangeMonitor(
-                folder, on_changed=lambda: changes.append("changed")
-            )
+            monitor = controllers.FolderChangeMonitor(on_changed=lambda: changes.append("changed"))
+            monitor.set_folder(folder)
 
             monitor.tick()
 
@@ -39,9 +45,8 @@ class FolderChangeMonitorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_folder:
             folder = pathlib.Path(temp_folder) / "logs" / "20261207-141500"
             changes = []
-            monitor = controllers.FolderChangeMonitor(
-                folder, on_changed=lambda: changes.append("changed")
-            )
+            monitor = controllers.FolderChangeMonitor(on_changed=lambda: changes.append("changed"))
+            monitor.set_folder(folder)
 
             monitor.tick()
 
@@ -55,9 +60,8 @@ class FolderChangeMonitorTests(unittest.TestCase):
             log_path = task_folder / "worker.log"
             log_path.write_text("2026-12-05 16:38:53,471 INFO took the task\n")
             changes = []
-            monitor = controllers.FolderChangeMonitor(
-                folder, on_changed=lambda: changes.append("changed")
-            )
+            monitor = controllers.FolderChangeMonitor(on_changed=lambda: changes.append("changed"))
+            monitor.set_folder(folder)
 
             monitor.tick()
             monitor.tick()
@@ -72,9 +76,8 @@ class FolderChangeMonitorTests(unittest.TestCase):
             log_path = task_folder / "worker.log"
             log_path.write_text("2026-12-05 16:38:53,471 INFO took the task\n")
             changes = []
-            monitor = controllers.FolderChangeMonitor(
-                folder, on_changed=lambda: changes.append("changed")
-            )
+            monitor = controllers.FolderChangeMonitor(on_changed=lambda: changes.append("changed"))
+            monitor.set_folder(folder)
 
             monitor.tick()
             log_path.write_text(
@@ -93,9 +96,8 @@ class FolderChangeMonitorTests(unittest.TestCase):
             log_path = task_folder / "worker.log"
             log_path.write_text("2026-12-05 16:38:53,471 INFO took the task\n")
             changes = []
-            monitor = controllers.FolderChangeMonitor(
-                folder, on_changed=lambda: changes.append("changed")
-            )
+            monitor = controllers.FolderChangeMonitor(on_changed=lambda: changes.append("changed"))
+            monitor.set_folder(folder)
 
             monitor.tick()
             added_log_path = task_folder / "validator.log"
@@ -112,9 +114,8 @@ class FolderChangeMonitorTests(unittest.TestCase):
             log_path = task_folder / "worker.log"
             log_path.write_text("2026-12-05 16:38:53,471 INFO took the task\n")
             changes = []
-            monitor = controllers.FolderChangeMonitor(
-                folder, on_changed=lambda: changes.append("changed")
-            )
+            monitor = controllers.FolderChangeMonitor(on_changed=lambda: changes.append("changed"))
+            monitor.set_folder(folder)
 
             monitor.tick()
             log_path.unlink()

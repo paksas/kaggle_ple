@@ -26,7 +26,7 @@ class AgentLogController:
         self._show_selected_log()
 
     def _show_selected_log(self) -> None:
-        for agent in self._display_state.agents:
+        for agent in self._display_state.agent_logs:
             if agent.name == self._selected_agent_name:
                 # The log of an agent is what it logged on its tasks, one after the other.
                 task_texts = [task_log.text for task_log in agent.task_logs]

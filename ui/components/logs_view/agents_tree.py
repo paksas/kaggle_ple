@@ -25,7 +25,7 @@ class AgentsTree(widgets.Tree[str]):
         """The callback is given the name of each agent selected."""
         self._on_agent_selected_cb = callback
 
-    def set_agents(self, agents: list[state.Agent]) -> None:
+    def set_agents(self, agents: list[state.AgentLog]) -> None:
         """Adds the agents and the tasks that are not in the tree, and updates the others."""
         for agent in agents:
             agent_label = text.Text(agent.name)

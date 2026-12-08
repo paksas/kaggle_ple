@@ -16,7 +16,7 @@ class Gantt(widgets.DataTable, can_focus=False):
         self.add_column("agent", key="agent")
         self.add_column("timeline", key="timeline")
 
-    def set_agents(self, agents: list[state.Agent]) -> None:
+    def set_agents(self, agents: list[state.AgentLog]) -> None:
         """Adds a lane for each agent that has none, and puts the tasks on the axis they span."""
         task_logs = [task_log for agent in agents for task_log in agent.task_logs]
         # The time axis needs a task to start and to end with.

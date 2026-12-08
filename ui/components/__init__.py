@@ -1,6 +1,5 @@
 from ui.components.dropdown import Dropdown
 from ui.components.harness_ui import HarnessUI
-from ui.components.logs_view import Agent
 from ui.components.logs_view import AgentLog
 from ui.components.logs_view import AgentsTree
 from ui.components.logs_view import Gantt

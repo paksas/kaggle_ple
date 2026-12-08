@@ -30,5 +30,5 @@ class LogsView(containers.Vertical):
         yield self.agent_log
 
     def set_display_state(self, display_state: state.LogsState) -> None:
-        self.agents_tree.set_agents(display_state.agents)
-        self.gantt.set_agents(display_state.agents)
+        self.agents_tree.set_agents(display_state.agent_logs)
+        self.gantt.set_agents(display_state.agent_logs)

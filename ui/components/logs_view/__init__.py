@@ -1,4 +1,3 @@
-from ui.components.logs_view.state import Agent
 from ui.components.logs_view.state import LogsState
 from ui.components.logs_view.state import TaskLog
 from ui.components.logs_view.agent_log import AgentLog

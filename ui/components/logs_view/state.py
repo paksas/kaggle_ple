@@ -1,6 +1,5 @@
 import dataclasses
 import datetime
-import pathlib
 from typing import Self
 
 from harness import logger
@@ -21,7 +20,7 @@ class TaskLog:
 
 
 @dataclasses.dataclass
-class Agent:
+class AgentLog:
     """An agent and what it logged, divided into the tasks it worked on, oldest first."""
 
     name: str
@@ -32,13 +31,14 @@ class Agent:
 class LogsState:
     """The logs the ui displays: the agents, the one that started first first."""
 
-    agents: list[Agent]
+    def __init__(self, agent_log: list[AgentLog] = []) -> None:
+        self.agent_logs: list[AgentLog] = agent_log
 
     @classmethod
-    def load(cls, log_folder: pathlib.Path) -> Self:
+    def load(cls, task_suite_task_name: str) -> Self:
         """The logs the harness's loggers wrote while it worked in the folder."""
         task_logs_of_agents: dict[str, list[TaskLog]] = {}
-        logs = logger.read_logs(log_folder)
+        logs = logger.read_logs(task_suite_task_name)
         for log in logs:
             if not log.records:
                 continue
@@ -72,7 +72,7 @@ class LogsState:
         agents = []
         for name, agent_task_logs in task_logs_of_agents.items():
             agent_task_logs.sort(key=lambda loaded_log: loaded_log.started)
-            agent = Agent(name=name, task_logs=agent_task_logs)
+            agent = AgentLog(name=name, task_logs=agent_task_logs)
             agents.append(agent)
         agents.sort(key=lambda agent: agent.task_logs[0].started)
         state = cls(agents)
