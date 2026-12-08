@@ -1,5 +1,7 @@
 import dataclasses
 import pathlib
+import re
+from typing import Self
 import uuid
 
 
@@ -107,6 +109,37 @@ class Project:
         if self._summary is not None:
             summary_path = folder / "summary.txt"
             summary_path.write_text(self._summary)
+
+    @classmethod
+    def deserialize(cls, folder: pathlib.Path, roles: list[str]) -> Self:
+        """Makes the project that serialize wrote into the folder; its roles are not written there."""
+        goal_path = folder / "goal.txt"
+        goal = goal_path.read_text()
+        project = cls(goal=goal, roles=roles)
+
+        tasks_path = folder / "tasks.txt"
+        tasks_text = tasks_path.read_text()
+        task_start = r"^id: ([^;]+); assignee: ([^;]+); description: "
+        pieces = re.split(task_start, tasks_text, flags=re.MULTILINE)
+        task_ids = pieces[1::3]
+        assignees = pieces[2::3]
+        descriptions = pieces[3::3]
+        written_tasks = zip(task_ids, assignees, descriptions)
+        for task_id, assignee, description_text in written_tasks:
+            description = description_text.removesuffix("\n\n")
+            task = Task(id=task_id, description=description, assignee=assignee)
+            project._tasks.append(task)
+
+        scratchpad_path = folder / "scratchpad.txt"
+        scratchpad = scratchpad_path.read_text()
+        if scratchpad:
+            project._notes.append(scratchpad)
+
+        summary_path = folder / "summary.txt"
+        if summary_path.exists():
+            summary = summary_path.read_text()
+            project._summary = summary
+        return project
 
     def has_tasks(self) -> bool:
         task_count = len(self._tasks)
