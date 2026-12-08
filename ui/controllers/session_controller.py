@@ -37,10 +37,10 @@ class SessionController(app_core.Controller):
         serve_file = self._repository / "eval" / "serve.py"
         serve_file_argument = str(serve_file)
         harness = tools.ProcessRunner(
-            command=[sys.executable, serve_file_argument],
+            command=[sys.executable, serve_file_argument, "--log_name", task_id],
             # The harness writes its logs to runs/ under the folder it works in.
             working_folder=self._log_folder,
-            own_environment={"PORT": "8765", "TASK_NAME": task_id},
+            own_environment={"PORT": "8765"},
             output_path=self._log_folder / "harness.out",
         )
 

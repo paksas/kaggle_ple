@@ -5,6 +5,7 @@ samples start theirs. It puts the repository root on the import path itself, so
 the `eval` and `harness` folders import from any working directory.
 """
 
+import argparse
 import pathlib
 import sys
 
@@ -16,7 +17,12 @@ sys.path.insert(0, REPOSITORY_ROOT_PATH)
 
 # pylint: disable=wrong-import-position
 from eval import taskbridge  # noqa: E402
+from harness import logger  # noqa: E402
 from harness.harness import solve  # noqa: E402
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--log_name", default=None)
+    args = parser.parse_args()
+    logger.set_log_folder(args.log_name)
     taskbridge.run(solve)

@@ -1,5 +1,4 @@
 import os
-import pathlib
 from typing import Awaitable, Callable
 
 from eval import taskbridge
@@ -12,15 +11,12 @@ from harness import session_timer
 from harness import tools
 
 
-# The evaluator sets MODEL_NAME (e.g. "claude-opus-5-5") plus ANTHROPIC_BASE_URL
-# and ANTHROPIC_API_KEY, which the SDK reads on its own.
 MODEL = os.environ.get("MODEL_NAME", "claude-opus-5-5")
 EFFORT = os.environ.get("REASONING_EFFORT", "max")  # low | medium | high | xhigh | max
 MAX_OUTPUT_TOKENS_TEXT = os.environ.get("MAX_OUTPUT_TOKENS", "64000")
 MAX_OUTPUT_TOKENS = int(MAX_OUTPUT_TOKENS_TEXT)
 CLAUDE = models.ClaudeModel(model=MODEL, effort=EFFORT, max_output_tokens=MAX_OUTPUT_TOKENS)
 
-# The roles a task can be addressed to; each has one agent.
 PLANNER = "planner"
 WORKER = "worker"
 VALIDATOR = "validator"
@@ -46,9 +42,8 @@ def new_agents(agent_tools: list[Callable[..., Awaitable[str]]]) -> dict[str, ag
 
 
 async def solve(session: taskbridge.Session) -> str:
-    """Runs the session's task with Claude and returns the final message."""
-    
-    session_logger = logger.new_logger(name="session", task_id="session")
+    session_log_dir = logger.general_dir()
+    session_logger = logger.new_logger(log_name="session", dir=session_log_dir)
     try:
         return await agent_loop(session)
     except Exception as e:
@@ -78,43 +73,43 @@ async def agent_loop(
     validator = agents[VALIDATOR]
     cleaner = agents[CLEANER]
 
-    project_folder = pathlib.Path("runs/project")
+    log_dir = logger.general_dir()
 
-    # Breaking the goal down is iteration 0.
     iteration_index = 0
-    planner_log = logger.new_iteration_logger(name=PLANNER, iteration_index=iteration_index)
+    iter_log_dir = logger.iteration_dir(iteration_index)
+    planner_log = logger.new_logger(log_name=PLANNER, dir=iter_log_dir)
     await planner.step(
         task=prompts.BREAK_DOWN_GOAL, proj=task_project, timer=timer, log=planner_log
     )
-    task_project.serialize(project_folder)
+    if log_dir is not None:
+        task_project.serialize(log_dir / "project")
 
     while timer.has_time_left() and not task_project.finished:
         iteration_index += 1
         worker_task = task_project.try_take_task(WORKER)
         if worker_task is not None:
-            worker_log = logger.new_task_logger(
-                name=WORKER, iteration_index=iteration_index, task_id=worker_task.id
-            )
+            task_log_dir = logger.task_dir(worker_task.id)
+            worker_log = logger.new_logger(log_name=WORKER, dir=task_log_dir)
             await worker.step(
                 task=worker_task.description, proj=task_project, timer=timer, log=worker_log
             )
-            validator_log = logger.new_task_logger(
-                name=VALIDATOR, iteration_index=iteration_index, task_id=worker_task.id
-            )
+            validator_log = logger.new_logger(log_name=VALIDATOR, dir=task_log_dir)
             await validator.step(
                 task=worker_task.description, proj=task_project, timer=timer, log=validator_log
             )
 
-        cleaner_log = logger.new_iteration_logger(name=CLEANER, iteration_index=iteration_index)
+        iter_log_dir = logger.iteration_dir(iteration_index)
+        cleaner_log = logger.new_logger(log_name=CLEANER, dir=iter_log_dir)
         await cleaner.step(
             task=prompts.DELETE_UNNEEDED_TASKS, proj=task_project, timer=timer, log=cleaner_log
         )
-        planner_log = logger.new_iteration_logger(name=PLANNER, iteration_index=iteration_index)
+        planner_log = logger.new_logger(log_name=PLANNER, dir=iter_log_dir)
         await planner.step(
             task=prompts.PLAN_NEXT_WORK, proj=task_project, timer=timer, log=planner_log
         )
 
-        task_project.serialize(project_folder)
+        if log_dir is not None:
+            task_project.serialize(log_dir / "project")
 
     if task_project.finished:
         return task_project.summary
