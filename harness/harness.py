@@ -11,7 +11,7 @@ from harness import session_timer
 from harness import tools
 
 
-MODEL = os.environ.get("MODEL_NAME", "claude-opus-5-5")
+MODEL = os.environ.get("MODEL_NAME", "claude-haiku-5-5")
 EFFORT = os.environ.get("REASONING_EFFORT", "medium")
 MAX_OUTPUT_TOKENS_TEXT = os.environ.get("MAX_OUTPUT_TOKENS", "64000")
 MAX_OUTPUT_TOKENS = int(MAX_OUTPUT_TOKENS_TEXT)
