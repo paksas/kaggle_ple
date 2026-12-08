@@ -29,21 +29,18 @@ class SessionController(app_core.Controller):
         self._session_ui.show(True)
 
     def _set_task_selected(self, task_id: str) -> None:
-        # One task per app: its session keeps the port and the log folder.
         self._session_ui.show(False)
         self._start_task(task_id)
 
     def _start_task(self, task_id: str) -> None:
         self._log_folder.mkdir(parents=True)
-        # What `make task` has a container do: the entry's `serve` command (submission.yaml).
         serve_file = self._repository / "eval" / "serve.py"
         serve_file_argument = str(serve_file)
         harness = tools.ProcessRunner(
             command=[sys.executable, serve_file_argument],
             # The harness writes its logs to runs/ under the folder it works in.
             working_folder=self._log_folder,
-            own_environment={"PORT": "8765"},
-            # The ui has the terminal: what the harness and the runner print is kept in files.
+            own_environment={"PORT": "8765", "TASK_NAME": task_id},
             output_path=self._log_folder / "harness.out",
         )
 

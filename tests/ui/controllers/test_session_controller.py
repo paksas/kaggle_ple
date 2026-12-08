@@ -72,6 +72,7 @@ class SessionControllerTests(unittest.TestCase):
             serve_file.write_text(
                 "import os\n"
                 "print(os.getcwd())\n"
+                "print(os.environ['TASK_NAME'])\n"
                 "print(os.environ['PORT'])\n"
             )
             kit = real_folder / "ple-kit"
@@ -95,7 +96,7 @@ class SessionControllerTests(unittest.TestCase):
             session_controller.stop()
 
         self.assertEqual(shown, [True, False])
-        self.assertEqual(harness_output, f"{log_folder}\n8765\n")
+        self.assertEqual(harness_output, f"{log_folder}\nroof-deck-design\n8765\n")
 
     def test_a_task_selected_starts_the_runner_of_the_kit_for_the_task(self):
         on_task_selected = []

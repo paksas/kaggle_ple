@@ -8,9 +8,13 @@ import weakref
 
 
 # What the loggers write by and read_logs reads by: the folder of the logs in the folder the
-# harness works in, the folder of an iteration in it, the log of a name in the folder of what it
-# is about, and how a record of a log is written.
+# harness works in, in it the folder of the task of the suite the harness works on, in that the
+# folder of an iteration, the log of a name in the folder of what it is about, and how a record
+# of a log is written.
 LOGS_FOLDER = "runs"
+# Who starts the harness for a task of the suite names the task in TASK_NAME; the evaluator
+# does not say which task it is.
+TASK_NAME = os.environ.get("TASK_NAME", "unnamed-task")
 ITERATION_FOLDER = "iteration_{iteration_index}"
 LOG_FILE = "{name}.log"
 RECORD_FORMAT = "%(asctime)s %(levelname)s %(message)s"
@@ -47,7 +51,7 @@ def new_logger(name: str, task_id: str) -> logging.Logger:
 def new_iteration_logger(name: str, iteration_index: int) -> logging.Logger:
     """The logger of an agent whose work in the iteration is no task of the task list."""
     iteration_folder = ITERATION_FOLDER.format(iteration_index=iteration_index)
-    log_folder = pathlib.Path(LOGS_FOLDER) / iteration_folder
+    log_folder = pathlib.Path(LOGS_FOLDER) / TASK_NAME / iteration_folder
     logger = _new_file_logger(name=name, log_folder=log_folder)
     return logger
 
@@ -56,7 +60,7 @@ def new_task_logger(name: str, iteration_index: int, task_id: str) -> logging.Lo
     """The logger of an agent that works on a task of the task list in the iteration."""
     iteration_folder = ITERATION_FOLDER.format(iteration_index=iteration_index)
     # The agents that work on the task share its folder in the iteration's.
-    log_folder = pathlib.Path(LOGS_FOLDER) / iteration_folder / task_id
+    log_folder = pathlib.Path(LOGS_FOLDER) / TASK_NAME / iteration_folder / task_id
     logger = _new_file_logger(name=name, log_folder=log_folder)
     return logger
 

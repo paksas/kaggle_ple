@@ -1,4 +1,6 @@
 import collections
+import os
+import tempfile
 import unittest
 from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
@@ -7,6 +9,16 @@ from harness import project
 
 
 class HarnessLoopTests(unittest.IsolatedAsyncioTestCase):
+
+    def setUp(self):
+        # The loop writes its logs and the project under the folder the harness works in.
+        self._folder_before = os.getcwd()
+        self._working_folder = tempfile.TemporaryDirectory()
+        os.chdir(self._working_folder.name)
+
+    def tearDown(self):
+        os.chdir(self._folder_before)
+        self._working_folder.cleanup()
 
     async def test_worker_is_given_the_worker_tasks_oldest_first(self):
         task_project = project.Project(goal="route the tray", roles=harness.ROLES)

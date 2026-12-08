@@ -3,6 +3,7 @@ import os
 import pathlib
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from harness import logger
 
@@ -49,12 +50,13 @@ class LoggerTests(unittest.TestCase):
         self.assertEqual(worker_log.text, written_text)
 
     def test_agents_that_work_on_a_task_log_into_the_folder_of_the_task_in_the_iteration(self):
-        worker_logger = logger.new_task_logger(
-            name="worker", iteration_index=3, task_id="7fc1406c"
-        )
-        validator_logger = logger.new_task_logger(
-            name="validator", iteration_index=3, task_id="7fc1406c"
-        )
+        with patch.object(logger, "TASK_NAME", "roof-deck-design"):
+            worker_logger = logger.new_task_logger(
+                name="worker", iteration_index=3, task_id="7fc1406c"
+            )
+            validator_logger = logger.new_task_logger(
+                name="validator", iteration_index=3, task_id="7fc1406c"
+            )
         worker_logger.info("took the task: {description: %s}", "Read the drawing sheets.")
         validator_logger.info("took the task: {description: %s}", "Read the drawing sheets.")
         for handler in worker_logger.handlers + validator_logger.handlers:
@@ -63,7 +65,7 @@ class LoggerTests(unittest.TestCase):
 
         logs = logger.read_logs(working_folder)
 
-        task_folder = pathlib.Path("runs/iteration_3/7fc1406c")
+        task_folder = pathlib.Path("runs/roof-deck-design/iteration_3/7fc1406c")
         written_logs = [log_path.name for log_path in task_folder.iterdir()]
         written_logs.sort()
         read_logs = [(log.name, log.task_id) for log in logs]
@@ -72,7 +74,8 @@ class LoggerTests(unittest.TestCase):
         self.assertEqual(read_logs, [("validator", "7fc1406c"), ("worker", "7fc1406c")])
 
     def test_an_agent_that_works_on_no_task_of_the_list_logs_into_the_folder_of_the_iteration(self):
-        planner_logger = logger.new_iteration_logger(name="planner", iteration_index=3)
+        with patch.object(logger, "TASK_NAME", "roof-deck-design"):
+            planner_logger = logger.new_iteration_logger(name="planner", iteration_index=3)
         planner_logger.info("took the task: {description: %s}", "Plan the next work.")
         for handler in planner_logger.handlers:
             handler.close()
@@ -80,7 +83,7 @@ class LoggerTests(unittest.TestCase):
 
         logs = logger.read_logs(working_folder)
 
-        written_log = pathlib.Path("runs/iteration_3/planner.log")
+        written_log = pathlib.Path("runs/roof-deck-design/iteration_3/planner.log")
         is_written = written_log.is_file()
         read_logs = [(log.name, log.task_id) for log in logs]
         self.assertTrue(is_written)
