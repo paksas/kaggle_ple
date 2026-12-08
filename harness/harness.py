@@ -42,7 +42,7 @@ def new_agents(agent_tools: list[Callable[..., Awaitable[str]]]) -> dict[str, ag
 
 
 async def solve(session: taskbridge.Session) -> str:
-    session_log_dir = logger.general_dir()
+    session_log_dir = logger.root_dir()
     session_logger = logger.new_logger(log_name="session", dir=session_log_dir)
     try:
         return await agent_loop(session)
@@ -73,7 +73,7 @@ async def agent_loop(
     validator = agents[VALIDATOR]
     cleaner = agents[CLEANER]
 
-    log_dir = logger.general_dir()
+    log_dir = logger.root_dir()
 
     iteration_index = 0
     iter_log_dir = logger.iteration_dir(iteration_index)

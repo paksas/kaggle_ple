@@ -43,7 +43,7 @@ def set_log_folder(name: str | None) -> None:
         _LOG_FOLDER = pathlib.Path(f"{LOGS_FOLDER}/{name}")
 
 
-def general_dir() -> pathlib.Path | None:
+def root_dir() -> pathlib.Path | None:
     return _LOG_FOLDER
 
 
