@@ -2,3 +2,4 @@ from ui.controllers.agent_log_controller import AgentLogController
 from ui.controllers.folder_change_monitor import FolderChangeMonitor
 from ui.controllers.logs_controller import LogsController
 from ui.controllers.session_controller import SessionController
+from ui.controllers.tasks_controller import TasksController

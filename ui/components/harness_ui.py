@@ -4,6 +4,7 @@ from textual import widgets
 
 from ui.components import logs_view
 from ui.components import session_ui
+from ui.components import tasks_table
 
 
 class HarnessUI(containers.Vertical):
@@ -14,6 +15,7 @@ class HarnessUI(containers.Vertical):
         self._display_state = display_state
         self.session_ui = session_ui.SessionUI()
         self.logs_view = logs_view.LogsView()
+        self.tasks_table = tasks_table.TasksTable()
 
     def set_display_state(self, display_state: logs_view.LogsState) -> None:
         self._display_state = display_state
@@ -26,6 +28,7 @@ class HarnessUI(containers.Vertical):
         yield header
         yield self.session_ui
         yield self.logs_view
+        yield self.tasks_table
         footer = widgets.Footer()
         yield footer
 

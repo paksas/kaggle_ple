@@ -7,3 +7,4 @@ from ui.components.logs_view import LogsState
 from ui.components.logs_view import LogsView
 from ui.components.logs_view import TaskLog
 from ui.components.session_ui import SessionUI
+from ui.components.tasks_table import TasksTable

@@ -28,17 +28,29 @@ async def main(args: argparse.Namespace) -> None:
     logs_monitor = controllers.FolderChangeMonitor(on_changed=logs_controller.show_logs)
     task_app.add_timer(logs_monitor, seconds=1)
 
+    tasks_controller = controllers.TasksController(
+        ui_root.tasks_table, ui_root.logs_view.agent_log, agent_log_controller
+    )
+    tasks_monitor = controllers.FolderChangeMonitor(
+        on_changed=tasks_controller.start_showing_tasks
+    )
+    task_app.add_timer(tasks_monitor, seconds=1)
+
     run_task = args.log_folder is None
     if run_task:
         session_controller = controllers.SessionController(ui_root.session_ui, repository)
         session_controller.add_on_log_folder_set(logs_controller.set_log_folder)
         session_controller.add_on_log_folder_set(logs_monitor.set_folder)
+        session_controller.add_on_log_folder_set(tasks_controller.set_log_folder)
+        session_controller.add_on_log_folder_set(tasks_monitor.set_folder)
         task_app.add_controller(session_controller)
     else:
         logger.set_log_folder(args.log_folder)
         log_folder = logger.root_dir()
         logs_controller.set_log_folder(log_folder)
         logs_monitor.set_folder(log_folder)
+        tasks_controller.set_log_folder(log_folder)
+        tasks_monitor.set_folder(log_folder)
 
     await task_app.run_async()
 

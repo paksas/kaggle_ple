@@ -21,6 +21,10 @@ class AgentLogController:
         self._display_state = display_state
         self._show_selected_log()
 
+    def deselect_agent(self) -> None:
+        """The agent log is given to something else to show, until an agent is selected again."""
+        self._selected_agent_name = None
+
     def _set_agent_selected(self, agent_name: str) -> None:
         self._selected_agent_name = agent_name
         self._show_selected_log()

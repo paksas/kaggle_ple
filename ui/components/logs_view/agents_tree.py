@@ -75,3 +75,12 @@ class AgentsTree(widgets.Tree[str]):
         # Only the root, which is not shown, is no agent's.
         if agent_name is not None and self._on_agent_selected_cb is not None:
             self._on_agent_selected_cb(agent_name)
+
+    def on_focus(self) -> None:
+        # The tree that gets the keys back selects the agent its cursor is on again.
+        node_under_cursor = self.cursor_node
+        if node_under_cursor is None:
+            return
+        agent_name = node_under_cursor.data
+        if agent_name is not None and self._on_agent_selected_cb is not None:
+            self._on_agent_selected_cb(agent_name)
