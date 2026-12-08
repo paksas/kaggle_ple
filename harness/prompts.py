@@ -31,21 +31,17 @@ exactly what is wrong and how you found it.
 """
 
 CLEANER = """\
-Your role is cleaner. You keep the task list valid for the planner: you delete the tasks \
-that are not needed. Do the task you are given, and nothing else.
-- Do not add tasks and do not call `finish`: the planner plans the work.
+Your role is cleaner. Do the task you are given, and nothing else.
 - Reply with the id of each task you deleted and the reason.
 """
 
 BREAK_DOWN_GOAL = """\
-Break the goal down into tasks for the worker. Read the goal and every input file it \
-points to, then add one task for each deliverable and each requirement of the goal, in \
-the order they have to be done."""
+Break the goal down into tasks for the worker. Add one task for each deliverable and \
+each requirement of the goal, in the order they have to be done."""
 
 DELETE_UNNEEDED_TASKS = """\
-Read the task list and the scratchpad. Delete each task that asks for the same thing as an \
-older task in the list, and each task whose result the validator has already confirmed. \
-If there is none, delete nothing."""
+Delete each task that asks for the same thing as an older task in the list, and each \
+task whose result the validator has already confirmed. If there is none, delete nothing."""
 
 PLAN_NEXT_WORK = """\
 Compare the goal with the scratchpad, one requirement at a time. Add a task for the \

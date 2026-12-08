@@ -12,7 +12,7 @@ from harness import tools
 
 
 MODEL = os.environ.get("MODEL_NAME", "claude-opus-5-5")
-EFFORT = os.environ.get("REASONING_EFFORT", "max")  # low | medium | high | xhigh | max
+EFFORT = os.environ.get("REASONING_EFFORT", "medium")
 MAX_OUTPUT_TOKENS_TEXT = os.environ.get("MAX_OUTPUT_TOKENS", "64000")
 MAX_OUTPUT_TOKENS = int(MAX_OUTPUT_TOKENS_TEXT)
 CLAUDE = models.ClaudeModel(model=MODEL, effort=EFFORT, max_output_tokens=MAX_OUTPUT_TOKENS)
@@ -24,19 +24,32 @@ CLEANER = "cleaner"
 ROLES = [PLANNER, WORKER, VALIDATOR, CLEANER]
 
 
-def new_agents(agent_tools: list[Callable[..., Awaitable[str]]]) -> dict[str, agent.Agent]:
+def new_agents(
+    task_tools: list[Callable[..., Awaitable[str]]], task_project: project.Project
+) -> dict[str, agent.Agent]:
     """Makes the agent of each role, keyed by its role."""
+    scratchpad = tools.async_method_as_tool(task_project.scratchpad)
+    append_note = tools.async_method_as_tool(task_project.append_note)
+    tasks = tools.async_method_as_tool(task_project.tasks)
+    add_task = tools.async_method_as_tool(task_project.add_task)
+    del_task = tools.async_method_as_tool(task_project.del_task)
+    finish = tools.async_method_as_tool(task_project.finish)
+
+    planner_tools = [add_task, finish]
+    cleaner_tools = [del_task]
+    work_tools = task_tools + [scratchpad, append_note, tasks, add_task, del_task]
+
     planner = agent.Agent(
-        role=PLANNER, instruction=prompts.PLANNER, agent_tools=agent_tools, model=CLAUDE
+        role=PLANNER, instruction=prompts.PLANNER, agent_tools=planner_tools, model=CLAUDE
     )
     worker = agent.Agent(
-        role=WORKER, instruction=prompts.WORKER, agent_tools=agent_tools, model=CLAUDE
+        role=WORKER, instruction=prompts.WORKER, agent_tools=work_tools, model=CLAUDE
     )
     validator = agent.Agent(
-        role=VALIDATOR, instruction=prompts.VALIDATOR, agent_tools=agent_tools, model=CLAUDE
+        role=VALIDATOR, instruction=prompts.VALIDATOR, agent_tools=work_tools, model=CLAUDE
     )
     cleaner = agent.Agent(
-        role=CLEANER, instruction=prompts.CLEANER, agent_tools=agent_tools, model=CLAUDE
+        role=CLEANER, instruction=prompts.CLEANER, agent_tools=cleaner_tools, model=CLAUDE
     )
     return {PLANNER: planner, WORKER: worker, VALIDATOR: validator, CLEANER: cleaner}
 
@@ -67,7 +80,7 @@ async def agent_loop(
 
     timer = session_timer.Timer(session=session, final_summary_seconds=20)
 
-    agents = new_agents(task_tools)
+    agents = new_agents(task_tools, task_project)
     planner = agents[PLANNER]
     worker = agents[WORKER]
     validator = agents[VALIDATOR]
@@ -87,16 +100,18 @@ async def agent_loop(
     while timer.has_time_left() and not task_project.finished:
         iteration_index += 1
         worker_task = task_project.try_take_task(WORKER)
-        if worker_task is not None:
-            task_log_dir = logger.task_dir(worker_task.id)
-            worker_log = logger.new_logger(log_name=WORKER, dir=task_log_dir)
-            await worker.step(
-                task=worker_task.description, proj=task_project, timer=timer, log=worker_log
-            )
-            validator_log = logger.new_logger(log_name=VALIDATOR, dir=task_log_dir)
-            await validator.step(
-                task=worker_task.description, proj=task_project, timer=timer, log=validator_log
-            )
+        if worker_task is None:
+            raise RuntimeError("the planner created no tasks")
+
+        task_log_dir = logger.task_dir(worker_task.id)
+        worker_log = logger.new_logger(log_name=WORKER, dir=task_log_dir)
+        await worker.step(
+            task=worker_task.description, proj=task_project, timer=timer, log=worker_log
+        )
+        validator_log = logger.new_logger(log_name=VALIDATOR, dir=task_log_dir)
+        await validator.step(
+            task=worker_task.description, proj=task_project, timer=timer, log=validator_log
+        )
 
         iter_log_dir = logger.iteration_dir(iteration_index)
         cleaner_log = logger.new_logger(log_name=CLEANER, dir=iter_log_dir)

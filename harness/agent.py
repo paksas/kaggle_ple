@@ -17,6 +17,9 @@ The goal:
 The scratchpad:
 {scratchpad}
 
+The task list:
+{task_list}
+
 Your task:
 {task}"""
 
@@ -43,22 +46,16 @@ class Agent:
         # The ui reads the description of the task from this record.
         log.info("took the task: {description: %s}", task)
 
-        project_tools = [
-            tools.async_method_as_tool(proj.scratchpad),
-            tools.async_method_as_tool(proj.append_note),
-            tools.async_method_as_tool(proj.tasks),
-            tools.async_method_as_tool(proj.add_task),
-            tools.async_method_as_tool(proj.del_task),
-            tools.async_method_as_tool(proj.finish),
-        ]
-        agent_tools = self._tools + project_tools
-
         scratchpad = await proj.scratchpad()
+        open_tasks = await proj.tasks()
+        task_texts = [repr(open_task) for open_task in open_tasks]
+        task_list = "\n\n".join(task_texts)
         chat_history = [
             BRIEFING.format(
                 instruction=self._instruction,
                 goal=proj.goal,
                 scratchpad=scratchpad,
+                task_list=task_list,
                 task=task,
             )
         ]
@@ -66,7 +63,7 @@ class Agent:
 
         while timer.has_time_left():
             prompt = "\n\n".join(chat_history)
-            completion = await self._model.complete(prompt, agent_tools)
+            completion = await self._model.complete(prompt, self._tools)
 
             if completion.tool_calls:
                 # tool calling mode - the "agent" is "working"
