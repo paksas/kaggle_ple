@@ -1,4 +1,5 @@
 import datetime
+import functools
 from typing import Callable
 
 from rich import text
@@ -9,21 +10,29 @@ from ui.components.logs_view import state
 
 
 OnAgentSelectedCb = Callable[[str], None]
+OnTaskLogSelectedCb = Callable[[str, str], None]
+SelectNode = Callable[[], None]
 
 
-class AgentsTree(widgets.Tree[str]):
-    """The agents, each with the tasks it worked on; the agent the cursor is on is selected."""
+class AgentsTree(widgets.Tree[SelectNode]):
+    """The agents, each with the tasks it worked on; what the cursor is on is selected."""
 
     def __init__(self) -> None:
         super().__init__("agents")
         self.show_root = False
         self._on_agent_selected_cb: OnAgentSelectedCb | None = None
-        self._agent_nodes: dict[str, tree.TreeNode[str]] = {}
-        self._task_nodes: dict[tuple[str, str], tree.TreeNode[str]] = {}
+        self._on_task_log_selected_cb: OnTaskLogSelectedCb | None = None
+        self._agent_nodes: dict[str, tree.TreeNode[SelectNode]] = {}
+        self._task_nodes: dict[tuple[str, str], tree.TreeNode[SelectNode]] = {}
+        self._last_highlighted_node: tree.TreeNode[SelectNode] | None = None
 
     def set_on_agent_selected(self, callback: OnAgentSelectedCb) -> None:
         """The callback is given the name of each agent selected."""
         self._on_agent_selected_cb = callback
+
+    def set_on_task_log_selected(self, callback: OnTaskLogSelectedCb) -> None:
+        """The callback is given the name of the agent and the id of the task of each log selected."""
+        self._on_task_log_selected_cb = callback
 
     def set_agents(self, agents: list[state.AgentLog]) -> None:
         """Adds the agents and the tasks that are not in the tree, and updates the others."""
@@ -35,8 +44,8 @@ class AgentsTree(widgets.Tree[str]):
 
             agent_node = self._agent_nodes.get(agent.name)
             if agent_node is None:
-                # The cursor on an agent or on one of its tasks selects the agent.
-                agent_node = self.root.add(agent_label, data=agent.name, expand=True)
+                select_agent = functools.partial(self._select_agent, agent.name)
+                agent_node = self.root.add(agent_label, data=select_agent, expand=True)
                 self._agent_nodes[agent.name] = agent_node
             else:
                 agent_node.set_label(agent_label)
@@ -61,7 +70,10 @@ class AgentsTree(widgets.Tree[str]):
                 task_key = (agent.name, task_log.task_id)
                 task_node = self._task_nodes.get(task_key)
                 if task_node is None:
-                    task_node = agent_node.add_leaf(label, data=agent.name)
+                    select_task_log = functools.partial(
+                        self._select_task_log, agent.name, task_log.task_id
+                    )
+                    task_node = agent_node.add_leaf(label, data=select_task_log)
                     self._task_nodes[task_key] = task_node
                 else:
                     task_node.set_label(label)
@@ -70,17 +82,31 @@ class AgentsTree(widgets.Tree[str]):
         if agents and self.cursor_line == -1:
             self.cursor_line = 0
 
-    def on_tree_node_highlighted(self, highlighted: widgets.Tree.NodeHighlighted[str]) -> None:
-        agent_name = highlighted.node.data
-        # Only the root, which is not shown, is no agent's.
-        if agent_name is not None and self._on_agent_selected_cb is not None:
-            self._on_agent_selected_cb(agent_name)
+    def on_tree_node_highlighted(
+        self, highlighted: widgets.Tree.NodeHighlighted[SelectNode]
+    ) -> None:
+        # A node added above the cursor has its node highlighted again: nothing new is selected.
+        if highlighted.node is self._last_highlighted_node:
+            return
+        self._last_highlighted_node = highlighted.node
+        select_node = highlighted.node.data
+        # Only the root, which is not shown, selects nothing.
+        if select_node is not None:
+            select_node()
 
     def on_focus(self) -> None:
-        # The tree that gets the keys back selects the agent its cursor is on again.
+        # The tree that gets the keys back selects what its cursor is on again.
         node_under_cursor = self.cursor_node
         if node_under_cursor is None:
             return
-        agent_name = node_under_cursor.data
-        if agent_name is not None and self._on_agent_selected_cb is not None:
+        select_node = node_under_cursor.data
+        if select_node is not None:
+            select_node()
+
+    def _select_agent(self, agent_name: str) -> None:
+        if self._on_agent_selected_cb is not None:
             self._on_agent_selected_cb(agent_name)
+
+    def _select_task_log(self, agent_name: str, task_id: str) -> None:
+        if self._on_task_log_selected_cb is not None:
+            self._on_task_log_selected_cb(agent_name, task_id)

@@ -22,6 +22,7 @@ class HarnessUI(containers.Vertical):
         # Before the ui is on the screen there is nothing to show it in; on_mount shows it then.
         if self.is_mounted:
             self.logs_view.set_display_state(display_state)
+            self.tasks_table.set_agents(display_state.agent_logs)
 
     def compose(self) -> app.ComposeResult:
         header = widgets.Header()
@@ -34,3 +35,4 @@ class HarnessUI(containers.Vertical):
 
     def on_mount(self) -> None:
         self.logs_view.set_display_state(self._display_state)
+        self.tasks_table.set_agents(self._display_state.agent_logs)
