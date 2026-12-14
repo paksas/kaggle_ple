@@ -6,6 +6,7 @@ the `eval` and `harness` folders import from any working directory.
 """
 
 import argparse
+import functools
 import pathlib
 import sys
 
@@ -23,6 +24,7 @@ from harness.harness import solve  # noqa: E402
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--log_name", default=None)
+    parser.add_argument("--resumed", action="store_true", help="go on with the run in --log_name")
     args = parser.parse_args()
     logger.set_log_folder(args.log_name)
-    taskbridge.run(solve)
+    taskbridge.run(functools.partial(solve, resumed=args.resumed))

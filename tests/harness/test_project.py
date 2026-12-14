@@ -1,11 +1,25 @@
+import os
 import pathlib
 import tempfile
 import unittest
 
+from harness import logger
 from harness import project
 
 
 class ProjectTests(unittest.IsolatedAsyncioTestCase):
+
+    def setUp(self):
+        # The project is saved in the log folder, which is under the folder the test works in.
+        self._folder_before = os.getcwd()
+        self._working_folder = tempfile.TemporaryDirectory()
+        os.chdir(self._working_folder.name)
+        logger.set_log_folder("cable-tray")
+
+    def tearDown(self):
+        logger.set_log_folder(None)
+        os.chdir(self._folder_before)
+        self._working_folder.cleanup()
 
     def test_keeps_the_goal(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
@@ -35,7 +49,7 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertFalse(has_tasks)
 
-    async def test_tasks_gives_the_tasks_nobody_has_taken_oldest_first(self):
+    async def test_tasks_gives_all_tasks_oldest_first(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
         await task_project.add_task(role="worker", description="Read the drawing sheets.")
         await task_project.add_task(role="planner", description="Review the routing.")
@@ -45,7 +59,10 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
         tasks = await task_project.tasks()
 
         descriptions = [task.description for task in tasks]
-        self.assertEqual(descriptions, ["Review the routing.", "Route the cable tray."])
+        self.assertEqual(
+            descriptions,
+            ["Read the drawing sheets.", "Review the routing.", "Route the cable tray."],
+        )
 
     async def test_tasks_gives_a_list_the_caller_can_change_without_changing_the_project(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
@@ -123,83 +140,137 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
 
     def test_serialize_creates_the_folder_and_writes_the_goal_into_it(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
-        with tempfile.TemporaryDirectory() as temporary_folder:
-            temporary_path = pathlib.Path(temporary_folder)
-            folder = temporary_path / "runs" / "project"
+        folder = pathlib.Path("runs/cable-tray/project")
 
-            task_project.serialize(folder)
+        task_project.serialize("project")
 
-            goal_path = folder / "goal.txt"
-            goal = goal_path.read_text()
+        goal_path = folder / "goal.txt"
+        goal = goal_path.read_text()
         self.assertEqual(goal, "Route the cable tray.")
 
     async def test_serialize_writes_the_tasks_nobody_has_taken_oldest_first(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
         await task_project.add_task(role="worker", description="Read the drawing sheets.")
         await task_project.add_task(role="planner", description="Review the routing.")
-        with tempfile.TemporaryDirectory() as temporary_folder:
-            folder = pathlib.Path(temporary_folder)
+        folder = pathlib.Path("runs/cable-tray/project")
 
-            task_project.serialize(folder)
+        task_project.serialize("project")
 
-            tasks_path = folder / "tasks.txt"
-            tasks = tasks_path.read_text()
+        tasks_path = folder / "tasks.txt"
+        tasks = tasks_path.read_text()
         self.assertRegex(
             tasks,
-            r"^id: [0-9a-f-]{36}; assignee: worker; description: Read the drawing sheets\.\n"
+            r"^id: [0-9a-f-]{36}; assignee: worker; status: new; description: Read the drawing sheets\.\n"
             r"\n"
-            r"id: [0-9a-f-]{36}; assignee: planner; description: Review the routing\.$",
+            r"id: [0-9a-f-]{36}; assignee: planner; status: new; description: Review the routing\.$",
         )
 
     async def test_serialize_writes_the_scratchpad(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
         await task_project.append_note("Rows run east to west.")
         await task_project.append_note("The tray is 600 mm wide.")
-        with tempfile.TemporaryDirectory() as temporary_folder:
-            folder = pathlib.Path(temporary_folder)
+        folder = pathlib.Path("runs/cable-tray/project")
 
-            task_project.serialize(folder)
+        task_project.serialize("project")
 
-            scratchpad_path = folder / "scratchpad.txt"
-            scratchpad = scratchpad_path.read_text()
+        scratchpad_path = folder / "scratchpad.txt"
+        scratchpad = scratchpad_path.read_text()
         self.assertEqual(scratchpad, "Rows run east to west.\n\nThe tray is 600 mm wide.")
 
     async def test_serialize_writes_the_summary_of_a_finished_project(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
         await task_project.finish("The model is at output/model.ifc.")
-        with tempfile.TemporaryDirectory() as temporary_folder:
-            folder = pathlib.Path(temporary_folder)
+        folder = pathlib.Path("runs/cable-tray/project")
 
-            task_project.serialize(folder)
+        task_project.serialize("project")
 
-            summary_path = folder / "summary.txt"
-            summary = summary_path.read_text()
+        summary_path = folder / "summary.txt"
+        summary = summary_path.read_text()
         self.assertEqual(summary, "The model is at output/model.ifc.")
 
     def test_serialize_writes_no_summary_before_the_project_is_finished(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
-        with tempfile.TemporaryDirectory() as temporary_folder:
-            folder = pathlib.Path(temporary_folder)
+        folder = pathlib.Path("runs/cable-tray/project")
 
-            task_project.serialize(folder)
+        task_project.serialize("project")
 
-            summary_path = folder / "summary.txt"
-            summary_exists = summary_path.exists()
+        summary_path = folder / "summary.txt"
+        summary_exists = summary_path.exists()
         self.assertFalse(summary_exists)
 
     async def test_serialize_again_replaces_what_it_wrote_before(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
         await task_project.add_task(role="worker", description="Read the drawing sheets.")
-        with tempfile.TemporaryDirectory() as temporary_folder:
-            folder = pathlib.Path(temporary_folder)
-            task_project.serialize(folder)
-            task_project.try_take_task("worker")
+        folder = pathlib.Path("runs/cable-tray/project")
+        task_project.serialize("project")
+        task_project.try_take_task("worker")
 
-            task_project.serialize(folder)
+        task_project.serialize("project")
 
-            tasks_path = folder / "tasks.txt"
-            tasks = tasks_path.read_text()
-        self.assertEqual(tasks, "")
+        tasks_path = folder / "tasks.txt"
+        tasks = tasks_path.read_text()
+        self.assertRegex(
+            tasks,
+            r"^id: [0-9a-f-]{36}; assignee: worker; status: open; description: Read the drawing sheets\.$",
+        )
+
+    async def test_open_file_reads_what_was_written(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+        await task_project.open_file(name="tray sizes.md", mode="w", content="Row A: 600 mm")
+
+        content = await task_project.open_file(name="tray sizes.md", mode="r")
+
+        self.assertEqual(content, "Row A: 600 mm")
+
+    async def test_open_file_raises_when_the_file_to_read_does_not_exist(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+
+        with self.assertRaises(LookupError):
+            await task_project.open_file(name="tray sizes.md", mode="r")
+
+    async def test_open_file_raises_on_a_name_with_folders(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+
+        with self.assertRaises(ValueError):
+            await task_project.open_file(name="../tray sizes.md", mode="w", content="Row A: 600 mm")
+
+    async def test_del_file_removes_the_file(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+        await task_project.open_file(name="tray sizes.md", mode="w", content="Row A: 600 mm")
+
+        await task_project.del_file("tray sizes.md")
+
+        self.assertEqual(task_project.files, {})
+
+    async def test_deserialize_restores_what_serialize_saved(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+        await task_project.add_task(role="worker", description="Read the drawing sheets.")
+        await task_project.append_note("Rows run east to west.")
+        await task_project.open_file(name="tray sizes.md", mode="w", content="Row A: 600 mm")
+        task_project.iteration_index = 3
+        task_project.serialize("project")
+
+        loaded = project.Project.deserialize("project", roles=["planner", "worker"])
+
+        saved_tasks = await task_project.tasks()
+        loaded_tasks = await loaded.tasks()
+        scratchpad = await loaded.scratchpad()
+        self.assertEqual(loaded.goal, "Route the cable tray.")
+        self.assertEqual(loaded_tasks, saved_tasks)
+        self.assertEqual(scratchpad, "Rows run east to west.")
+        self.assertEqual(loaded.files, {"tray sizes.md": "Row A: 600 mm"})
+        self.assertEqual(loaded.iteration_index, 3)
+
+    async def test_deserialize_makes_an_open_task_new_again(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+        await task_project.add_task(role="worker", description="Read the drawing sheets.")
+        task_project.try_take_task("worker")
+        task_project.serialize("project")
+
+        loaded = project.Project.deserialize("project", roles=["planner", "worker"])
+
+        tasks = await loaded.tasks()
+        self.assertEqual(tasks[0].status, project.TaskStatus.NEW)
 
     def test_is_not_finished_at_first(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])

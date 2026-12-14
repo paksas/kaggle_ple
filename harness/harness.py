@@ -30,6 +30,8 @@ def new_agents(
     """Makes the agent of each role, keyed by its role."""
     read_scratchpad = tools.async_method_as_tool(task_project.scratchpad)
     append_note = tools.async_method_as_tool(task_project.append_note)
+    open_file = tools.async_method_as_tool(task_project.open_file)
+    del_file = tools.async_method_as_tool(task_project.del_file)
     list_tasks = tools.async_method_as_tool(task_project.tasks)
     add_task = tools.async_method_as_tool(task_project.add_task)
     del_task = tools.async_method_as_tool(task_project.del_task)
@@ -37,7 +39,7 @@ def new_agents(
 
     planner_tools = [read_scratchpad, list_tasks, add_task, finish]
     cleaner_tools = [read_scratchpad, list_tasks, del_task]
-    work_tools = task_tools + [read_scratchpad, append_note]
+    work_tools = task_tools + [read_scratchpad, append_note, open_file, del_file]
 
     planner = agent.Agent(
         role=PLANNER, instruction=prompts.PLANNER, agent_tools=planner_tools, model=CLAUDE
@@ -54,18 +56,18 @@ def new_agents(
     return {PLANNER: planner, WORKER: worker, VALIDATOR: validator, CLEANER: cleaner}
 
 
-async def solve(session: taskbridge.Session) -> str:
+async def solve(session: taskbridge.Session, resumed: bool) -> str:
     session_log_dir = logger.root_dir()
     session_logger = logger.new_logger(log_name="session", dir=session_log_dir)
     try:
-        return await agent_loop(session)
+        return await agent_loop(session, resumed)
     except Exception as e:
         session_logger.exception("Agent loop error: %r",e)
         raise
 
 
 async def agent_loop(
-        session: taskbridge.Session
+        session: taskbridge.Session, resumed: bool = False
     ) -> str:
 
     task_bash = tools.TaskBash(session)
@@ -76,7 +78,11 @@ async def agent_loop(
         tools.async_method_as_tool(filesystem_reader.read_file),
         tools.async_method_as_tool(filesystem_writer.write_file),
     ]
-    task_project = project.Project(goal=session.instruction, roles=ROLES)
+
+    if resumed:
+        task_project = project.Project.deserialize("project", roles=ROLES)
+    else:
+        task_project = project.Project(goal=session.instruction, roles=ROLES)
 
     timer = session_timer.Timer(session=session, final_summary_seconds=20)
 
@@ -86,19 +92,15 @@ async def agent_loop(
     validator = agents[VALIDATOR]
     cleaner = agents[CLEANER]
 
-    log_dir = logger.root_dir()
-
-    iteration_index = 0
-    iter_log_dir = logger.iteration_dir(iteration_index)
+    iter_log_dir = logger.iteration_dir(task_project.iteration_index)
     planner_log = logger.new_logger(log_name=PLANNER, dir=iter_log_dir)
     await planner.step(
         task=prompts.BREAK_DOWN_GOAL, proj=task_project, timer=timer, log=planner_log
     )
-    if log_dir is not None:
-        task_project.serialize(log_dir / "project")
+    task_project.serialize("project")
 
     while timer.has_time_left() and not task_project.finished:
-        iteration_index += 1
+        task_project.iteration_index += 1
         worker_task = task_project.try_take_task(WORKER)
         if worker_task is None:
             raise RuntimeError("the planner created no tasks")
@@ -112,8 +114,9 @@ async def agent_loop(
         await validator.step(
             task=worker_task.description, proj=task_project, timer=timer, log=validator_log
         )
+        await task_project.del_task(worker_task.id)
 
-        iter_log_dir = logger.iteration_dir(iteration_index)
+        iter_log_dir = logger.iteration_dir(task_project.iteration_index)
         cleaner_log = logger.new_logger(log_name=CLEANER, dir=iter_log_dir)
         await cleaner.step(
             task=prompts.DELETE_UNNEEDED_TASKS, proj=task_project, timer=timer, log=cleaner_log
@@ -123,8 +126,7 @@ async def agent_loop(
             task=prompts.PLAN_NEXT_WORK, proj=task_project, timer=timer, log=planner_log
         )
 
-        if log_dir is not None:
-            task_project.serialize(log_dir / "project")
+        task_project.serialize("project")
 
     if task_project.finished:
         return task_project.summary
