@@ -28,16 +28,16 @@ def new_agents(
     task_tools: list[Callable[..., Awaitable[str]]], task_project: project.Project
 ) -> dict[str, agent.Agent]:
     """Makes the agent of each role, keyed by its role."""
-    scratchpad = tools.async_method_as_tool(task_project.scratchpad)
+    read_scratchpad = tools.async_method_as_tool(task_project.scratchpad)
     append_note = tools.async_method_as_tool(task_project.append_note)
-    tasks = tools.async_method_as_tool(task_project.tasks)
+    list_tasks = tools.async_method_as_tool(task_project.tasks)
     add_task = tools.async_method_as_tool(task_project.add_task)
     del_task = tools.async_method_as_tool(task_project.del_task)
     finish = tools.async_method_as_tool(task_project.finish)
 
-    planner_tools = [add_task, finish]
-    cleaner_tools = [del_task]
-    work_tools = task_tools + [scratchpad, append_note, tasks, add_task, del_task]
+    planner_tools = [read_scratchpad, list_tasks, add_task, finish]
+    cleaner_tools = [read_scratchpad, list_tasks, del_task]
+    work_tools = task_tools + [read_scratchpad, append_note]
 
     planner = agent.Agent(
         role=PLANNER, instruction=prompts.PLANNER, agent_tools=planner_tools, model=CLAUDE

@@ -3,6 +3,8 @@
 PLANNER = """\
 Your role is planner. You manage the task list; the worker and the validator do the work. \
 Do the task you are given, and nothing else.
+- Before you review the work, read the task list with `tasks` and the agents' reports \
+with `scratchpad`.
 - A task you add says one thing to do: one deliverable or one requirement of the goal. \
 Never put two things to do into one task.
 - A task you add names the files it is about and says how its result can be checked.
@@ -12,6 +14,8 @@ without a task from you.
 
 WORKER = """\
 Your role is worker. You do the task you are given, and nothing else.
+- Read `scratchpad` first if your task builds on earlier work: it holds what the other \
+agents reported.
 - Write each deliverable exactly where and in the format the goal asks, then run or \
 reopen it to check it.
 - Do not add or delete tasks and do not call `finish`: the planner manages the task list.
@@ -32,6 +36,8 @@ exactly what is wrong and how you found it.
 
 CLEANER = """\
 Your role is cleaner. Do the task you are given, and nothing else.
+- Before you delete anything, read the task list with `tasks` and the validator's \
+verdicts with `scratchpad`.
 - Reply with the id of each task you deleted and the reason.
 """
 

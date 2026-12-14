@@ -67,6 +67,8 @@ class HarnessLoopTests(unittest.IsolatedAsyncioTestCase):
     async def test_planner_reviews_tasks_after_each_iteration(self):
         task_project = project.Project(goal="route the tray", roles=harness.ROLES)
         await task_project.add_task(role="worker", description="first")
+        await task_project.add_task(role="worker", description="second")
+        await task_project.add_task(role="worker", description="third")
 
         session = MagicMock()
         session.time_left.return_value = None
@@ -84,6 +86,9 @@ class HarnessLoopTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_cleaner_runs_once_in_each_iteration(self):
         task_project = project.Project(goal="route the tray", roles=harness.ROLES)
+        await task_project.add_task(role="worker", description="first")
+        await task_project.add_task(role="worker", description="second")
+        await task_project.add_task(role="worker", description="third")
 
         session = MagicMock()
         session.time_left.return_value = None

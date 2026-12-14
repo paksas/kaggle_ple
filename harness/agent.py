@@ -14,12 +14,6 @@ BRIEFING = """\
 The goal:
 {goal}
 
-The scratchpad:
-{scratchpad}
-
-The task list:
-{task_list}
-
 Your task:
 {task}"""
 
@@ -46,16 +40,10 @@ class Agent:
         # The ui reads the description of the task from this record.
         log.info("took the task: {description: %s}", task)
 
-        scratchpad = await proj.scratchpad()
-        open_tasks = await proj.tasks()
-        task_texts = [repr(open_task) for open_task in open_tasks]
-        task_list = "\n\n".join(task_texts)
         chat_history = [
             BRIEFING.format(
                 instruction=self._instruction,
                 goal=proj.goal,
-                scratchpad=scratchpad,
-                task_list=task_list,
                 task=task,
             )
         ]

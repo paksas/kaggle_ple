@@ -1,6 +1,8 @@
 import inspect
 import unittest
+from unittest import mock
 
+from eval import taskbridge
 from harness import tools
 
 
@@ -49,6 +51,21 @@ class MethodAsToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(params, [("arg1", int), ("arg2", str)])
         self.assertEqual(return_type, float)
         self.assertEqual(result, 1.)
+
+    async def test_async_tool_returns_what_the_method_raises_as_text(self):
+        method = mock.AsyncMock(side_effect=LookupError("there is no task 1"))
+        tool = tools.async_method_as_tool(method)
+
+        result = await tool()
+
+        self.assertIn("there is no task 1", result)
+
+    async def test_async_tool_raises_when_the_run_is_cancelled(self):
+        method = mock.AsyncMock(side_effect=taskbridge.Cancelled())
+        tool = tools.async_method_as_tool(method)
+
+        with self.assertRaises(taskbridge.Cancelled):
+            await tool()
 
 
 if __name__ == "__main__":
