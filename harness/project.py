@@ -336,6 +336,12 @@ class Project:
             self._tasks.remove(part)
             self.drop_new_parts(part.id)
 
+    def order_tasks(self, ordered_tasks: list[Task]) -> None:
+        """Moves the tasks to the end of the task list, in the given order."""
+        for task in ordered_tasks:
+            self._tasks.remove(task)
+        self._tasks.extend(ordered_tasks)
+
     def try_fail_unplanned_task(self, task_id: str) -> Task | None:
         """Fails the task if none of its parts is new and returns it; None for the goal and for a task with a new part."""
         if task_id == GOAL_ID:

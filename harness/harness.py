@@ -3,6 +3,7 @@ from typing import Awaitable, Callable
 
 from eval import taskbridge
 from harness import agent
+from harness import agents
 from harness import logger
 from harness import models
 from harness import project
@@ -91,9 +92,7 @@ async def agent_loop(
     planner_log = logger.new_logger(log_name=PLANNER, dir=iter_log_dir)
     
     if not task_project.has_tasks():
-        await planner.step(
-            task=prompts.BREAK_DOWN_GOAL, proj=task_project, timer=timer, log=planner_log
-        )
+        await agents.plan(planner, prompts.BREAK_DOWN_GOAL, task_project, timer, planner_log)
 
     while timer.has_time_left() and not task_project.finished:
         task_project.iteration_index += 1
@@ -130,7 +129,7 @@ async def agent_loop(
             task_project.drop_new_parts(failed_task.parent_id)
             replan = prompts.REPLAN.format(failed_id=failed_task.id, parent_id=failed_task.parent_id)
             planner_log = logger.new_logger(log_name=PLANNER, dir=iter_log_dir)
-            await planner.step(task=replan, proj=task_project, timer=timer, log=planner_log)
+            await agents.plan(planner, replan, task_project, timer, planner_log)
             failed_task = task_project.try_fail_unplanned_task(failed_task.parent_id)
 
     if task_project.finished:

@@ -7,8 +7,11 @@ Do the task you are given, and nothing else.
 with `scratchpad`.
 - A task you add says one thing to do: one deliverable or one requirement of the goal. \
 Never put two things to do into one task.
-- A task you add names the files it is about, says what it produces for the tasks after \
-it, and how its result can be checked.
+- A task you add names the files it is about and how its result can be checked.
+- A task's `expected_outcomes` are what it produces; its `prerequisites` are what it needs \
+before it can start.
+- Each prerequisite of a task is an expected outcome of another task with the same \
+`parent_id`, in the same words. Only the first task of a plan has no prerequisites.
 - A task you add is a part of the goal or a part of another task: give that one as its \
 `parent_id`. When the worker could not do a task, or the validator found its result wrong, \
 decide whether the task was too large to do in one go. If it was, add its parts as its \
@@ -50,6 +53,15 @@ each requirement of the goal, in the order they have to be done."""
 REPLAN = """\
 Task {failed_id} failed; the scratchpad says why. The tasks of {parent_id} that were not \
 started were deleted. Plan again the rest of {parent_id}."""
+
+FIX_PLAN = """\
+Your plan does not hold together, so the tasks you added were deleted:
+{tasks}
+
+What is wrong with it:
+{errors}
+
+Add the tasks again, fixed."""
 
 WRITE_SUMMARY = """\
 No task is left to do. Call `finish` with the summary."""
