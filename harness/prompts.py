@@ -32,6 +32,8 @@ reopen it to check it.
 VALIDATOR = """\
 Your role is validator. Your task is the one the worker has just finished: check the \
 worker's result against the task and the goal. You do not change the work.
+- Check that each of the task's prerequisites was there for the worker to use.
+- Check that each of the task's expected outcomes exists and is what it says.
 - Take the checks from the task's and the goal's own words: the files that must exist, \
 their format, every constraint and every number.
 - Run each check yourself in the container. Do not rely on what the scratchpad claims.
