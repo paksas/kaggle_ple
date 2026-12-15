@@ -19,7 +19,13 @@ import anthropic
 
 RETRIES = 40  # the SDK waits up to 8 s between tries: about five minutes in all
 TIMEOUT_SEC = 1800  # for one whole reply; the evaluator's proxy drops a connection idle this long
-JSON_TYPES = {str: "string", int: "integer", float: "number", bool: "boolean"}
+JSON_SCHEMAS = {
+    str: {"type": "string"},
+    int: {"type": "integer"},
+    float: {"type": "number"},
+    bool: {"type": "boolean"},
+    list[str]: {"type": "array", "items": {"type": "string"}},
+}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -103,7 +109,7 @@ def _tool_descriptions(tools: list[Callable]) -> list[dict]:
         properties = {}
         required = []
         for parameter in signature.parameters.values():
-            properties[parameter.name] = {"type": JSON_TYPES[parameter.annotation]}
+            properties[parameter.name] = JSON_SCHEMAS[parameter.annotation]
             if parameter.default is inspect.Parameter.empty:
                 required.append(parameter.name)
         docstring = inspect.getdoc(tool)

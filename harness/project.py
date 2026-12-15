@@ -1,3 +1,4 @@
+import ast
 import dataclasses
 import enum
 import re
@@ -27,13 +28,42 @@ class Task:
     description: str
     assignee: str
     parent_id: str
+    prerequisites: list[str]
+    expected_outcomes: list[str]
     status: TaskStatus = TaskStatus.NEW
 
-    def __repr__(self) -> str:
+    def serialize(self) -> str:
         return (
             f"id: {self.id}; parent: {self.parent_id}; assignee: {self.assignee}; "
             f"status: {self.status.value}; description: {self.description}"
+            f"; prerequisites: {self.prerequisites}; expected_outcomes: {self.expected_outcomes}"
         )
+
+    @classmethod
+    def deserialize(cls, tasks_text: str) -> 'Task':
+        task_format = (
+            r"id: ([^;]+); parent: ([^;]+); assignee: ([^;]+); status: ([^;]+); description: (.*)"
+            r"; prerequisites: (\[.*\]); expected_outcomes: (\[.*\])"
+        )
+        fields = re.fullmatch(task_format, tasks_text, flags=re.DOTALL)
+        if fields is None:
+            raise ValueError(f"this is not a task that serialize wrote: {tasks_text}")
+        task_id, parent_id, assignee, status_text, description, prerequisites_text, outcomes_text = fields.groups()
+        # serialize writes the lists as Python writes them.
+        prerequisites = ast.literal_eval(prerequisites_text)
+        expected_outcomes = ast.literal_eval(outcomes_text)
+        status = TaskStatus(status_text)
+        task = cls(
+            id=task_id,
+            description=description,
+            assignee=assignee,
+            parent_id=parent_id,
+            prerequisites=prerequisites,
+            expected_outcomes=expected_outcomes,
+            status=status,
+        )
+        return task
+
 
 
 class Project:
@@ -74,12 +104,21 @@ class Project:
         tasks = list(self._tasks)
         return tasks
 
-    async def add_task(self, role: str, description: str, parent_id: str = GOAL_ID) -> None:
+    async def add_task(
+        self,
+        role: str,
+        description: str,
+        prerequisites: list[str],
+        expected_outcomes: list[str],
+        parent_id: str = GOAL_ID,
+    ) -> None:
         """Add a task to the end of the task list.
 
         Args:
             role: who has to do it, one of the roles your instruction names
             description: what has to be done
+            prerequisites: what has to exist before it can start
+            expected_outcomes: what it produces
             parent_id: the id of the task this one is a part of, or goal for a part of the goal itself
         """
         if role not in self._roles:
@@ -88,7 +127,14 @@ class Project:
         task_ids = [task.id for task in self._tasks]
         if parent_id != GOAL_ID and parent_id not in task_ids:
             raise LookupError(f"there is no task {parent_id}")
-        task = Task(id=str(uuid.uuid4()), description=description, assignee=role, parent_id=parent_id)
+        task = Task(
+            id=str(uuid.uuid4()),
+            description=description,
+            assignee=role,
+            parent_id=parent_id,
+            prerequisites=prerequisites,
+            expected_outcomes=expected_outcomes,
+        )
         self._tasks.append(task)
         for parent in self._tasks:
             is_replanned = parent.id == parent_id and parent.status == TaskStatus.FAILED
@@ -182,7 +228,7 @@ class Project:
         goal_path = folder / "goal.txt"
         goal_path.write_text(self._goal)
 
-        task_texts = [repr(task) for task in self._tasks]
+        task_texts = [task.serialize() for task in self._tasks]
         tasks_text = "\n\n".join(task_texts)
         tasks_path = folder / "tasks.txt"
         tasks_path.write_text(tasks_text)
@@ -222,28 +268,18 @@ class Project:
 
         tasks_path = folder / "tasks.txt"
         tasks_text = tasks_path.read_text()
-        task_start = r"^id: ([^;]+); parent: ([^;]+); assignee: ([^;]+); status: ([^;]+); description: "
-        pieces = re.split(task_start, tasks_text, flags=re.MULTILINE)
-        task_ids = pieces[1::5]
-        parent_ids = pieces[2::5]
-        assignees = pieces[3::5]
-        status_texts = pieces[4::5]
-        descriptions = pieces[5::5]
-        written_tasks = zip(task_ids, parent_ids, assignees, status_texts, descriptions)
-        for task_id, parent_id, assignee, status_text, description_text in written_tasks:
-            description = description_text.removesuffix("\n\n")
-            status = TaskStatus(status_text)
-            # The work on an open task was interrupted, so it starts over.
-            if status == TaskStatus.OPEN:
-                status = TaskStatus.NEW
-            task = Task(
-                id=task_id, description=description, assignee=assignee, parent_id=parent_id, status=status
-            )
-            project._tasks.append(task)
+        # A task's text starts a line with its id; its description can hold empty lines.
+        task_texts = re.split(r"\n\n(?=id: [^;]+; parent: )", tasks_text)
+        written_tasks = [Task.deserialize(task_text) for task_text in task_texts if task_text]
         # The iteration that worked on the open tasks was interrupted, so it starts over.
-        was_interrupted = TaskStatus.OPEN.value in status_texts
-        if was_interrupted:
+        open_tasks = [task for task in written_tasks if task.status == TaskStatus.OPEN]
+        if open_tasks:
             project.iteration_index -= 1
+        for task in written_tasks:
+            # The work on an open task was interrupted, so it starts over.
+            if task.status == TaskStatus.OPEN:
+                task.status = TaskStatus.NEW
+            project._tasks.append(task)
 
         scratchpad_path = folder / "scratchpad.txt"
         scratchpad = scratchpad_path.read_text()
