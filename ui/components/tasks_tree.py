@@ -10,6 +10,7 @@ from ui.components.logs_view import state
 
 
 OnTaskSelectedCb = Callable[[project.Task], None]
+OnGoalSelectedCb = Callable[[], None]
 
 
 class TasksTree(widgets.Tree[str]):
@@ -25,6 +26,7 @@ class TasksTree(widgets.Tree[str]):
         self.root.expand()
         self.border_title = "tasks"
         self._on_task_selected_cb: OnTaskSelectedCb | None = None
+        self._on_goal_selected_cb: OnGoalSelectedCb | None = None
         self._tasks: dict[str, project.Task] = {}
         self._task_nodes: dict[str, tree.TreeNode[str]] = {project.GOAL_ID: self.root}
         # What the logs call the tasks that agents work on now.
@@ -33,6 +35,10 @@ class TasksTree(widgets.Tree[str]):
     def set_on_task_selected(self, callback: OnTaskSelectedCb) -> None:
         """The callback is given each task selected."""
         self._on_task_selected_cb = callback
+
+    def set_on_goal_selected(self, callback: OnGoalSelectedCb) -> None:
+        """The callback is called each time the goal is selected."""
+        self._on_goal_selected_cb = callback
 
     def set_tasks(self, tasks: list[project.Task]) -> None:
         """Adds a node for each task that has none, under the node of its parent."""
@@ -79,14 +85,22 @@ class TasksTree(widgets.Tree[str]):
         # The cursor moves by itself too, when a task is added above it; only a move with the keys
         # selects.
         if self.has_focus:
-            self._select_task(highlighted.node)
+            self._select_node(highlighted.node)
 
     def on_focus(self) -> None:
-        self._select_task(self.cursor_node)
+        self._select_node(self.cursor_node)
 
-    def _select_task(self, node: tree.TreeNode[str] | None) -> None:
-        # The goal, at the root, is no task.
-        if node is None or node.data is None or self._on_task_selected_cb is None:
-            return
-        task = self._tasks[node.data]
-        self._on_task_selected_cb(task)
+    def _select_node(self, node: tree.TreeNode[str] | None) -> None:
+        if node is self.root:
+            self._select_goal()
+        elif node is not None:
+            self._select_task(node.data)
+
+    def _select_goal(self) -> None:
+        if self._on_goal_selected_cb is not None:
+            self._on_goal_selected_cb()
+
+    def _select_task(self, task_id: str) -> None:
+        if self._on_task_selected_cb is not None:
+            task = self._tasks[task_id]
+            self._on_task_selected_cb(task)

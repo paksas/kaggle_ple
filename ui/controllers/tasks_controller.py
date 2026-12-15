@@ -22,9 +22,12 @@ class TasksController:
         self._preview = preview
         self._agent_log = agent_log
         self._log_folder: pathlib.Path | None = None
+        # The goal the harness saved, once it has saved the project.
+        self._goal = ""
         # asyncio drops a task nothing holds; the last one started is held here.
         self._showing_tasks: asyncio.Task[None] | None = None
         tasks_tree.set_on_task_selected(self._set_task_selected)
+        tasks_tree.set_on_goal_selected(self._set_goal_selected)
 
     def set_log_folder(self, log_folder: pathlib.Path) -> None:
         self._log_folder = log_folder
@@ -44,6 +47,7 @@ class TasksController:
         except FileNotFoundError:
             # The harness has not saved the project yet, or is saving it now.
             return
+        self._goal = saved_project.goal
         tasks = await saved_project.tasks()
         self._tasks_tree.set_tasks(tasks)
 
@@ -52,3 +56,7 @@ class TasksController:
         self._agent_log.deselect_agent()
         title = f"task {task.id} for the {task.assignee}"
         self._preview.set_log(title, task.description)
+
+    def _set_goal_selected(self) -> None:
+        self._agent_log.deselect_agent()
+        self._preview.set_log("goal", self._goal)
