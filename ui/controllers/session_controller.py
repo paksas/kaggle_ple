@@ -11,6 +11,19 @@ from ui import tools
 OnLogFolderSetCb = Callable[[pathlib.Path], None]
 
 
+def _read_env_file(env_file: pathlib.Path) -> dict[str, str]:
+    """The variables of an env file's NAME=value lines; quotes around a value are kept."""
+    variables = {}
+    env_text = env_file.read_text()
+    for line in env_text.splitlines():
+        stripped_line = line.strip()
+        if not stripped_line or stripped_line.startswith("#"):
+            continue
+        name, _, value = stripped_line.partition("=")
+        variables[name] = value
+    return variables
+
+
 class SessionController(app_core.Controller):
     """Has a dev task picked in the session ui, then runs it: the harness and the kit's runner."""
 
@@ -35,29 +48,41 @@ class SessionController(app_core.Controller):
     def add_on_log_folder_set(self, callback: OnLogFolderSetCb) -> None:
         self._on_log_folder_set_cbs.append(callback)
 
+    def resume_task(self, task_id: str) -> None:
+        """Runs the dev task again, going on with its interrupted run in the log folder of its name."""
+        self._run_task(task_id, resumed=True)
+
     def _set_task_selected(self, task_id: str) -> None:
+        self._run_task(task_id, resumed=False)
+
+    def _run_task(self, task_id: str, resumed: bool) -> None:
         self._session_ui.show(False)
         logger.set_log_folder(task_id)
         log_folder = logger.root_dir()
         for on_log_folder_set_cb in self._on_log_folder_set_cbs:
             on_log_folder_set_cb(log_folder)
-        self._start_task(task_id)
+        self._start_task(task_id, resumed)
 
-    def _start_task(self, task_id: str) -> None:
+    def _start_task(self, task_id: str, resumed: bool) -> None:
         serve_file = self._repository / "eval" / "serve.py"
         serve_file_argument = str(serve_file)
+        serve_command = [sys.executable, serve_file_argument, "--log_name", task_id]
+        if resumed:
+            serve_command.append("--resumed")
+        # The harness takes the model's key from its environment; the runner reads the file itself.
+        env_file = self._repository / "local.env"
+        env_file_variables = _read_env_file(env_file)
         harness = tools.ProcessRunner(
-            command=[sys.executable, serve_file_argument, "--log_name", task_id],
+            command=serve_command,
             # The harness writes its logs to runs/ under the folder it works in.
             working_folder=".",
-            own_environment={"PORT": "8765"},
+            own_environment={"PORT": "8765", **env_file_variables},
         )
 
         # The Makefile's `task` recipe, with --url in place of the entry.
         kit = self._repository.parent / "ple-kit"
         kit_python = kit / ".venv" / "bin" / "python"
         kit_python_argument = str(kit_python)
-        env_file = self._repository / "local.env"
         env_file_argument = str(env_file)
         tasks_folder = self._repository / "debug-tasks"
         tasks_folder_argument = str(tasks_folder)

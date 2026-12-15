@@ -62,7 +62,7 @@
             "presentation": { "group": "task", "order": 3 }
         },
         {
-            // `make ui` under the debugger: pick a dev task in the ui, which then runs it.
+            // `python -m ui` under the debugger: pick a dev task in the ui, which then runs it.
             // Breakpoints in harness/ are hit: the debugger follows the ui into the harness
             // it starts, and not into the kit's runner, which the ui starts through env.
             "name": "ui",

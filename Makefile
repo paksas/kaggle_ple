@@ -16,18 +16,7 @@ KIT_RUN  = cd $(KIT) && uv run python
 # (.vscode/launch.json) runs these copies instead, which do not ask for it.
 DEBUG_TASKS ?= $(ENTRY)/debug-tasks
 
-.PHONY: check up task dev artifacts debug-tasks ui
-
-# `make ui <log folder>`: make reads the folder as a second goal, so it is handed to the ui
-# and make is given nothing to do for it.
-ifeq (ui,$(firstword $(MAKECMDGOALS)))
-UI_LOG_FOLDER := $(wordlist 2,2,$(MAKECMDGOALS))
-ifneq (,$(UI_LOG_FOLDER))
-.PHONY: $(UI_LOG_FOLDER)
-$(UI_LOG_FOLDER):
-	@:
-endif
-endif
+.PHONY: check up task dev artifacts debug-tasks
 
 check:  ## build, smoke-test and validate the entry
 	$(KIT_RUN) -m kit check $(ENTRY) --env-file $(ENV_FILE)
@@ -43,9 +32,6 @@ dev:  ## run all 29 dev tasks and export artifacts/ for submission
 
 artifacts:  ## validate the committed artifacts/
 	$(KIT_RUN) -m kit artifacts $(ENTRY)
-
-ui:  ## run a dev task picked in the ui and watch it; or view an earlier run: make ui runs/<folder>
-	cd $(ENTRY) && uv run --env-file $(ENV_FILE) python -m ui $(if $(UI_LOG_FOLDER),--log_folder $(notdir $(patsubst %/,%,$(UI_LOG_FOLDER))))
 
 debug-tasks:  ## Mac only: copy the checks-graded dev tasks to debug-tasks/ with internet left on
 	mkdir -p $(DEBUG_TASKS)

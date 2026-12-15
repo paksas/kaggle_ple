@@ -1,4 +1,5 @@
-"""`make ui` runs a dev task and shows its logs; `make ui <log folder>` shows an earlier run's."""
+"""`python -m ui` runs a dev task and shows its logs; `python -m ui runs/<name>` shows an earlier
+run's, and with `--resume` goes on with it."""
 
 import argparse
 import asyncio
@@ -36,7 +37,7 @@ async def main(args: argparse.Namespace) -> None:
     )
     task_app.add_timer(tasks_monitor, seconds=1)
 
-    run_task = args.log_folder is None
+    run_task = args.log_folder is None or args.resume
     if run_task:
         session_controller = controllers.SessionController(ui_root.session_ui, repository)
         session_controller.add_on_log_folder_set(logs_controller.set_log_folder)
@@ -44,8 +45,10 @@ async def main(args: argparse.Namespace) -> None:
         session_controller.add_on_log_folder_set(tasks_controller.set_log_folder)
         session_controller.add_on_log_folder_set(tasks_monitor.set_folder)
         task_app.add_controller(session_controller)
+        if args.resume:
+            session_controller.resume_task(args.log_folder.name)
     else:
-        logger.set_log_folder(args.log_folder)
+        logger.set_log_folder(args.log_folder.name)
         log_folder = logger.root_dir()
         logs_controller.set_log_folder(log_folder)
         logs_monitor.set_folder(log_folder)
@@ -57,8 +60,13 @@ async def main(args: argparse.Namespace) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--log_folder", default=None)
+    parser.add_argument(
+        "log_folder", nargs="?", type=pathlib.Path, default=None, help="an earlier run: runs/<name>"
+    )
+    parser.add_argument("--resume", action="store_true", help="go on with the run in log_folder")
     args = parser.parse_args()
+    if args.resume and args.log_folder is None:
+        parser.error("--resume needs the folder of the run to go on with")
 
     running = main(args)
     asyncio.run(running)
