@@ -70,6 +70,7 @@ class Agent:
                 # no tool calls - that's the sign the "agent" stopped "working" and is ready to "respond"
                 note = f"[{self._role}] {task}\n{completion.response}"
                 await proj.append_note(note)
+                proj.serialize("project")
                 log.info("finished the task:\n%s", completion.response)
                 return
         log.info("ran out of time on the task: %s", task)

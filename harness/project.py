@@ -189,6 +189,10 @@ class Project:
         goal = goal_path.read_text()
         project = cls(goal=goal, roles=roles)
 
+        iteration_path = folder / "iteration.txt"
+        iteration_text = iteration_path.read_text()
+        project.iteration_index = int(iteration_text)
+
         tasks_path = folder / "tasks.txt"
         tasks_text = tasks_path.read_text()
         task_start = r"^id: ([^;]+); assignee: ([^;]+); status: ([^;]+); description: "
@@ -206,6 +210,10 @@ class Project:
                 status = TaskStatus.NEW
             task = Task(id=task_id, description=description, assignee=assignee, status=status)
             project._tasks.append(task)
+        # The iteration that worked on the open tasks was interrupted, so it starts over.
+        was_interrupted = TaskStatus.OPEN.value in status_texts
+        if was_interrupted:
+            project.iteration_index -= 1
 
         scratchpad_path = folder / "scratchpad.txt"
         scratchpad = scratchpad_path.read_text()
@@ -216,10 +224,6 @@ class Project:
         if summary_path.exists():
             summary = summary_path.read_text()
             project._summary = summary
-
-        iteration_path = folder / "iteration.txt"
-        iteration_text = iteration_path.read_text()
-        project.iteration_index = int(iteration_text)
 
         files_folder = folder / "files"
         # The Finder adds hidden files of its own.

@@ -261,9 +261,10 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(loaded.files, {"tray sizes.md": "Row A: 600 mm"})
         self.assertEqual(loaded.iteration_index, 3)
 
-    async def test_deserialize_makes_an_open_task_new_again(self):
+    async def test_deserialize_goes_back_to_the_start_of_an_interrupted_iteration(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
         await task_project.add_task(role="worker", description="Read the drawing sheets.")
+        task_project.iteration_index = 2
         task_project.try_take_task("worker")
         task_project.serialize("project")
 
@@ -271,6 +272,7 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
 
         tasks = await loaded.tasks()
         self.assertEqual(tasks[0].status, project.TaskStatus.NEW)
+        self.assertEqual(loaded.iteration_index, 1)
 
     def test_is_not_finished_at_first(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])

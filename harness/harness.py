@@ -83,6 +83,7 @@ async def agent_loop(
         task_project = project.Project.deserialize("project", roles=ROLES)
     else:
         task_project = project.Project(goal=session.instruction, roles=ROLES)
+        task_project.serialize("project")
 
     timer = session_timer.Timer(session=session, final_summary_seconds=20)
 
@@ -94,10 +95,11 @@ async def agent_loop(
 
     iter_log_dir = logger.iteration_dir(task_project.iteration_index)
     planner_log = logger.new_logger(log_name=PLANNER, dir=iter_log_dir)
-    await planner.step(
-        task=prompts.BREAK_DOWN_GOAL, proj=task_project, timer=timer, log=planner_log
-    )
-    task_project.serialize("project")
+    
+    if not task_project.has_tasks():
+        await planner.step(
+            task=prompts.BREAK_DOWN_GOAL, proj=task_project, timer=timer, log=planner_log
+        )
 
     while timer.has_time_left() and not task_project.finished:
         task_project.iteration_index += 1
@@ -125,8 +127,6 @@ async def agent_loop(
         await planner.step(
             task=prompts.PLAN_NEXT_WORK, proj=task_project, timer=timer, log=planner_log
         )
-
-        task_project.serialize("project")
 
     if task_project.finished:
         return task_project.summary
