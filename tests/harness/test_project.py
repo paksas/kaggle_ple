@@ -104,15 +104,15 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
         has_tasks = task_project.has_tasks()
         self.assertFalse(has_tasks)
 
-    async def test_del_task_raises_for_an_id_no_task_has(self):
+    async def test_close_task_raises_for_an_id_no_task_has(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
         await task_project.add_task(role="worker", description="Read the drawing sheets.")
 
         with self.assertRaises(LookupError):
-            await task_project.del_task("an id no task has")
+            await task_project.close_task("an id no task has")
 
-        has_tasks = task_project.has_tasks()
-        self.assertTrue(has_tasks)
+        tasks = await task_project.tasks()
+        self.assertEqual(tasks[0].status, project.TaskStatus.NEW)
 
     async def test_try_take_task_removes_and_returns_the_oldest_task_of_the_role(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
@@ -160,9 +160,11 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
         tasks = tasks_path.read_text()
         self.assertRegex(
             tasks,
-            r"^id: [0-9a-f-]{36}; assignee: worker; status: new; description: Read the drawing sheets\.\n"
+            r"^id: [0-9a-f-]{36}; parent: goal; assignee: worker; status: new; "
+            r"description: Read the drawing sheets\.\n"
             r"\n"
-            r"id: [0-9a-f-]{36}; assignee: planner; status: new; description: Review the routing\.$",
+            r"id: [0-9a-f-]{36}; parent: goal; assignee: planner; status: new; "
+            r"description: Review the routing\.$",
         )
 
     async def test_serialize_writes_the_scratchpad(self):
@@ -211,7 +213,8 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
         tasks = tasks_path.read_text()
         self.assertRegex(
             tasks,
-            r"^id: [0-9a-f-]{36}; assignee: worker; status: open; description: Read the drawing sheets\.$",
+            r"^id: [0-9a-f-]{36}; parent: goal; assignee: worker; status: open; "
+            r"description: Read the drawing sheets\.$",
         )
 
     async def test_open_file_reads_what_was_written(self):
@@ -280,16 +283,16 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(task_project.finished)
         self.assertIsNone(task_project.summary)
 
-    async def test_finish_keeps_the_summary_and_drops_the_tasks(self):
+    async def test_finish_keeps_the_summary_and_closes_the_tasks(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
         await task_project.add_task(role="worker", description="Route the busway.")
 
         await task_project.finish("The model is at output/model.ifc.")
 
-        has_tasks = task_project.has_tasks()
+        tasks = await task_project.tasks()
         self.assertTrue(task_project.finished)
         self.assertEqual(task_project.summary, "The model is at output/model.ifc.")
-        self.assertFalse(has_tasks)
+        self.assertEqual(tasks[0].status, project.TaskStatus.CLOSED)
 
 
 if __name__ == "__main__":

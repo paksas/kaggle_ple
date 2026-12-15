@@ -11,6 +11,8 @@ from harness import logger
 # A name without folders, so a saved file cannot land outside the project's folder.
 FILE_NAME = r"\w[\w .-]*"
 
+GOAL_ID = "goal"
+
 
 class TaskStatus(enum.Enum):
     NEW = "new"
@@ -23,12 +25,13 @@ class Task:
     id: str
     description: str
     assignee: str
+    parent_id: str
     status: TaskStatus = TaskStatus.NEW
 
     def __repr__(self) -> str:
         return (
-            f"id: {self.id}; assignee: {self.assignee}; status: {self.status.value}; "
-            f"description: {self.description}"
+            f"id: {self.id}; parent: {self.parent_id}; assignee: {self.assignee}; "
+            f"status: {self.status.value}; description: {self.description}"
         )
 
 
@@ -70,30 +73,34 @@ class Project:
         tasks = list(self._tasks)
         return tasks
 
-    async def add_task(self, role: str, description: str) -> None:
+    async def add_task(self, role: str, description: str, parent_id: str = GOAL_ID) -> None:
         """Add a task to the end of the task list.
 
         Args:
             role: who has to do it, one of the roles your instruction names
             description: what has to be done
+            parent_id: the id of the task this one is a part of, or goal for a part of the goal itself
         """
         if role not in self._roles:
             known_roles = ", ".join(self._roles)
             raise KeyError(f"error: no agent has the role {role}; the roles are: {known_roles}")
-        task = Task(id=str(uuid.uuid4()), description=description, assignee=role)
+        task_ids = [task.id for task in self._tasks]
+        if parent_id != GOAL_ID and parent_id not in task_ids:
+            raise LookupError(f"there is no task {parent_id}")
+        task = Task(id=str(uuid.uuid4()), description=description, assignee=role, parent_id=parent_id)
         self._tasks.append(task)
 
-    async def del_task(self, task_id: str) -> None:
-        """Remove a task from the task list.
+    async def close_task(self, task_id: str) -> None:
+        """Close a task: nobody takes it any more, and it stays in the task list.
 
         Args:
             task_id: the task's id
         """
-        task_ids = [task.id for task in self._tasks]
-        if task_id not in task_ids:
-            raise LookupError(f"there is no task {task_id}")
-        index = task_ids.index(task_id)
-        self._tasks.pop(index)
+        for task in self._tasks:
+            if task.id == task_id:
+                task.status = TaskStatus.CLOSED
+                return
+        raise LookupError(f"there is no task {task_id}")
 
     async def open_file(self, name: str, mode: str, content: str = "") -> str:
         """Open a file of the project, to read or to write it. The task container does not have these files.
@@ -133,7 +140,8 @@ class Project:
             summary: the final message: each deliverable, where it is, and the key results
         """
         self._summary = summary
-        self._tasks.clear()
+        for task in self._tasks:
+            task.status = TaskStatus.CLOSED
 
     @property
     def finished(self) -> bool:
@@ -195,20 +203,23 @@ class Project:
 
         tasks_path = folder / "tasks.txt"
         tasks_text = tasks_path.read_text()
-        task_start = r"^id: ([^;]+); assignee: ([^;]+); status: ([^;]+); description: "
+        task_start = r"^id: ([^;]+); parent: ([^;]+); assignee: ([^;]+); status: ([^;]+); description: "
         pieces = re.split(task_start, tasks_text, flags=re.MULTILINE)
-        task_ids = pieces[1::4]
-        assignees = pieces[2::4]
-        status_texts = pieces[3::4]
-        descriptions = pieces[4::4]
-        written_tasks = zip(task_ids, assignees, status_texts, descriptions)
-        for task_id, assignee, status_text, description_text in written_tasks:
+        task_ids = pieces[1::5]
+        parent_ids = pieces[2::5]
+        assignees = pieces[3::5]
+        status_texts = pieces[4::5]
+        descriptions = pieces[5::5]
+        written_tasks = zip(task_ids, parent_ids, assignees, status_texts, descriptions)
+        for task_id, parent_id, assignee, status_text, description_text in written_tasks:
             description = description_text.removesuffix("\n\n")
             status = TaskStatus(status_text)
             # The work on an open task was interrupted, so it starts over.
             if status == TaskStatus.OPEN:
                 status = TaskStatus.NEW
-            task = Task(id=task_id, description=description, assignee=assignee, status=status)
+            task = Task(
+                id=task_id, description=description, assignee=assignee, parent_id=parent_id, status=status
+            )
             project._tasks.append(task)
         # The iteration that worked on the open tasks was interrupted, so it starts over.
         was_interrupted = TaskStatus.OPEN.value in status_texts

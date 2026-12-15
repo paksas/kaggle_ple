@@ -4,7 +4,7 @@ from textual import widgets
 
 from ui.components import logs_view
 from ui.components import session_ui
-from ui.components import tasks_table
+from ui.components import tasks_tree
 
 
 class HarnessUI(containers.Vertical):
@@ -15,24 +15,24 @@ class HarnessUI(containers.Vertical):
         self._display_state = display_state
         self.session_ui = session_ui.SessionUI()
         self.logs_view = logs_view.LogsView()
-        self.tasks_table = tasks_table.TasksTable()
+        self.tasks_tree = tasks_tree.TasksTree()
 
     def set_display_state(self, display_state: logs_view.LogsState) -> None:
         self._display_state = display_state
         # Before the ui is on the screen there is nothing to show it in; on_mount shows it then.
         if self.is_mounted:
             self.logs_view.set_display_state(display_state)
-            self.tasks_table.set_agents(display_state.agent_logs)
+            self.tasks_tree.set_agents(display_state.agent_logs)
 
     def compose(self) -> app.ComposeResult:
         header = widgets.Header()
         yield header
         yield self.session_ui
         yield self.logs_view
-        yield self.tasks_table
+        yield self.tasks_tree
         footer = widgets.Footer()
         yield footer
 
     def on_mount(self) -> None:
         self.logs_view.set_display_state(self._display_state)
-        self.tasks_table.set_agents(self._display_state.agent_logs)
+        self.tasks_tree.set_agents(self._display_state.agent_logs)

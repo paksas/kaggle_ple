@@ -29,7 +29,7 @@ async def main(args: argparse.Namespace) -> None:
     task_app.add_timer(logs_monitor, seconds=1)
 
     tasks_controller = controllers.TasksController(
-        ui_root.tasks_table, ui_root.logs_view.agent_log, agent_log_controller
+        ui_root.tasks_tree, ui_root.logs_view.agent_log, agent_log_controller
     )
     tasks_monitor = controllers.FolderChangeMonitor(
         on_changed=tasks_controller.start_showing_tasks

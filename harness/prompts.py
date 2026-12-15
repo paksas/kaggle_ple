@@ -8,6 +8,11 @@ with `scratchpad`.
 - A task you add says one thing to do: one deliverable or one requirement of the goal. \
 Never put two things to do into one task.
 - A task you add names the files it is about and says how its result can be checked.
+- A task you add is a part of the goal or a part of another task: give that one as its \
+`parent_id`. When the worker could not do a task, or the validator found its result wrong, \
+decide whether the task was too large to do in one go. If it was, add its parts as its \
+children, with that task as their `parent_id`. If it was not, add the task that fixes it \
+as its sibling, with the same `parent_id` as that task.
 - Add tasks for the worker only. Every task the worker finishes goes to the validator \
 without a task from you.
 """
@@ -36,22 +41,23 @@ exactly what is wrong and how you found it.
 
 CLEANER = """\
 Your role is cleaner. Do the task you are given, and nothing else.
-- Before you delete anything, read the task list with `tasks` and the validator's \
+- Before you close anything, read the task list with `tasks` and the validator's \
 verdicts with `scratchpad`.
-- Reply with the id of each task you deleted and the reason.
+- Reply with the id of each task you closed and the reason.
 """
 
 BREAK_DOWN_GOAL = """\
 Break the goal down into tasks for the worker. Add one task for each deliverable and \
 each requirement of the goal, in the order they have to be done."""
 
-DELETE_UNNEEDED_TASKS = """\
-Delete each task that asks for the same thing as an older task in the list, and each \
-task whose result the validator has already confirmed. If there is none, delete nothing."""
+CLOSE_UNNEEDED_TASKS = """\
+Close each new task that asks for the same thing as an older new task in the list, and \
+each new task whose result the validator has already confirmed. If there is none, close \
+nothing."""
 
 PLAN_NEXT_WORK = """\
 Compare the goal with the scratchpad, one requirement at a time. Add a task for the \
-worker for each requirement that the validator has not confirmed and that no task in the \
-task list covers. Where the validator found something wrong, say in the task what it found. \
-If the task list is empty and the validator has confirmed every requirement of the goal, \
-call `finish` instead."""
+worker for each requirement that the validator has not confirmed and that no new task in \
+the task list covers. Where the validator found something wrong, say in the task what it \
+found. If no task in the task list is new and the validator has confirmed every requirement \
+of the goal, call `finish` instead."""

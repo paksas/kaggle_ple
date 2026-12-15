@@ -34,11 +34,11 @@ def new_agents(
     del_file = tools.async_method_as_tool(task_project.del_file)
     list_tasks = tools.async_method_as_tool(task_project.tasks)
     add_task = tools.async_method_as_tool(task_project.add_task)
-    del_task = tools.async_method_as_tool(task_project.del_task)
+    close_task = tools.async_method_as_tool(task_project.close_task)
     finish = tools.async_method_as_tool(task_project.finish)
 
     planner_tools = [read_scratchpad, list_tasks, add_task, finish]
-    cleaner_tools = [read_scratchpad, list_tasks, del_task]
+    cleaner_tools = [read_scratchpad, list_tasks, close_task]
     work_tools = task_tools + [read_scratchpad, append_note, open_file, del_file]
 
     planner = agent.Agent(
@@ -116,12 +116,12 @@ async def agent_loop(
         await validator.step(
             task=worker_task.description, proj=task_project, timer=timer, log=validator_log
         )
-        await task_project.del_task(worker_task.id)
+        await task_project.close_task(worker_task.id)
 
         iter_log_dir = logger.iteration_dir(task_project.iteration_index)
         cleaner_log = logger.new_logger(log_name=CLEANER, dir=iter_log_dir)
         await cleaner.step(
-            task=prompts.DELETE_UNNEEDED_TASKS, proj=task_project, timer=timer, log=cleaner_log
+            task=prompts.CLOSE_UNNEEDED_TASKS, proj=task_project, timer=timer, log=cleaner_log
         )
         planner_log = logger.new_logger(log_name=PLANNER, dir=iter_log_dir)
         await planner.step(

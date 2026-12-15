@@ -10,21 +10,21 @@ PROJECT_FOLDER = "project"
 
 
 class TasksController:
-    """Has the tasks table show the open tasks the harness saved, and the preview the selected one."""
+    """Has the tasks tree show the tasks the harness saved, and the preview the selected one."""
 
     def __init__(
         self,
-        tasks_table: components.TasksTable,
+        tasks_tree: components.TasksTree,
         preview: components.AgentLog,
         agent_log: agent_log_controller.AgentLogController,
     ) -> None:
-        self._tasks_table = tasks_table
+        self._tasks_tree = tasks_tree
         self._preview = preview
         self._agent_log = agent_log
         self._log_folder: pathlib.Path | None = None
         # asyncio drops a task nothing holds; the last one started is held here.
         self._showing_tasks: asyncio.Task[None] | None = None
-        tasks_table.set_on_task_selected(self._set_task_selected)
+        tasks_tree.set_on_task_selected(self._set_task_selected)
 
     def set_log_folder(self, log_folder: pathlib.Path) -> None:
         self._log_folder = log_folder
@@ -45,7 +45,7 @@ class TasksController:
             # The harness has not saved the project yet, or is saving it now.
             return
         tasks = await saved_project.tasks()
-        self._tasks_table.set_tasks(tasks)
+        self._tasks_tree.set_tasks(tasks)
 
     def _set_task_selected(self, task: project.Task) -> None:
         # The preview shows one thing: the selected agent's log would replace the task as it grows.
