@@ -1,6 +1,7 @@
 from textual import app
 from textual import containers
 
+from ui.components import splitter
 from ui.components.logs_view import agent_log
 from ui.components.logs_view import agents_tree
 from ui.components.logs_view import gantt
@@ -26,7 +27,11 @@ class LogsView(containers.Vertical):
     def compose(self) -> app.ComposeResult:
         with containers.Horizontal():
             yield self.agents_tree
+            gantt_splitter = splitter.Splitter(self.gantt, orientation="vertical")
+            yield gantt_splitter
             yield self.gantt
+        agent_log_splitter = splitter.Splitter(self.agent_log, orientation="horizontal")
+        yield agent_log_splitter
         yield self.agent_log
 
     def set_display_state(self, display_state: state.LogsState) -> None:

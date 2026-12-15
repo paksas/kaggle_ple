@@ -4,6 +4,7 @@ from textual import widgets
 
 from ui.components import logs_view
 from ui.components import session_ui
+from ui.components import splitter
 from ui.components import tasks_tree
 
 
@@ -29,6 +30,8 @@ class HarnessUI(containers.Vertical):
         yield header
         yield self.session_ui
         yield self.logs_view
+        tasks_tree_splitter = splitter.Splitter(self.tasks_tree, orientation="horizontal")
+        yield tasks_tree_splitter
         yield self.tasks_tree
         footer = widgets.Footer()
         yield footer
