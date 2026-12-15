@@ -7,6 +7,14 @@ from ui.controllers import agent_log_controller
 
 
 PROJECT_FOLDER = "project"
+TASK_PREVIEW = """\
+{description}
+
+prerequisites:
+{prerequisites}
+
+expected outcomes:
+{expected_outcomes}"""
 
 
 class TasksController:
@@ -55,7 +63,16 @@ class TasksController:
         # The preview shows one thing: the selected agent's log would replace the task as it grows.
         self._agent_log.deselect_agent()
         title = f"task {task.id} for the {task.assignee}"
-        self._preview.set_log(title, task.description)
+        prerequisite_lines = [f"- {prerequisite}" for prerequisite in task.prerequisites]
+        outcome_lines = [f"- {outcome}" for outcome in task.expected_outcomes]
+        prerequisites = "\n".join(prerequisite_lines)
+        expected_outcomes = "\n".join(outcome_lines)
+        task_preview = TASK_PREVIEW.format(
+            description=task.description,
+            prerequisites=prerequisites,
+            expected_outcomes=expected_outcomes,
+        )
+        self._preview.set_log(title, task_preview)
 
     def _set_goal_selected(self) -> None:
         self._agent_log.deselect_agent()

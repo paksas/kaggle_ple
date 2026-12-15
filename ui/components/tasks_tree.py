@@ -12,6 +12,10 @@ from ui.components.logs_view import state
 OnTaskSelectedCb = Callable[[project.Task], None]
 OnGoalSelectedCb = Callable[[], None]
 
+# The columns start this far from the tree's left edge, however deep the tree indents a task.
+DESCRIPTION_WIDTH = 80
+COLUMNS = "{assignee:<10}{prerequisites:>15}{outcomes:>10}"
+
 
 class TasksTree(widgets.Tree[str]):
     """The goal with the tasks it is broken down into, each under its parent and colored by its
@@ -24,6 +28,12 @@ class TasksTree(widgets.Tree[str]):
     def __init__(self) -> None:
         super().__init__("goal")
         self.root.expand()
+        column_names = COLUMNS.format(
+            assignee="assignee", prerequisites="prerequisites", outcomes="outcomes"
+        )
+        goal = text.Text("goal")
+        goal_row = self._row(self.root, goal, column_names)
+        self.root.set_label(goal_row)
         self.border_title = "tasks"
         self._on_task_selected_cb: OnTaskSelectedCb | None = None
         self._on_goal_selected_cb: OnGoalSelectedCb | None = None
@@ -51,15 +61,15 @@ class TasksTree(widgets.Tree[str]):
                 task_node = parent_node.add(task.id, data=task.id, expand=True, allow_expand=False)
                 self._task_nodes[task.id] = task_node
         self._tasks = {task.id: task for task in tasks}
-        self._show_statuses()
+        self._show_tasks()
 
     def set_agents(self, agents: list[state.AgentLog]) -> None:
         """Marks the tasks the agents have worked on."""
         task_logs = [task_log for agent in agents for task_log in agent.task_logs]
         self._worked_on = [task_log.task_id for task_log in task_logs]
-        self._show_statuses()
+        self._show_tasks()
 
-    def _show_statuses(self) -> None:
+    def _show_tasks(self) -> None:
         status_colors = {
             project.TaskStatus.NEW: "grey50",
             project.TaskStatus.OPEN: "yellow",
@@ -77,10 +87,30 @@ class TasksTree(widgets.Tree[str]):
             status_color = status_colors[status]
             # A node has one line; all of the description is shown once the task is selected.
             first_line, _, _ = task.description.partition("\n")
-            label = text.Text(first_line, style=status_color)
-            label.truncate(80, overflow="ellipsis")
+            description = text.Text(first_line, style=status_color)
+            prerequisite_count = len(task.prerequisites)
+            outcome_count = len(task.expected_outcomes)
+            columns = COLUMNS.format(
+                assignee=task.assignee, prerequisites=prerequisite_count, outcomes=outcome_count
+            )
             task_node = self._task_nodes[task_id]
-            task_node.set_label(label)
+            task_row = self._row(task_node, description, columns)
+            task_node.set_label(task_row)
+
+    def _row(self, node: tree.TreeNode[str], description: text.Text, columns: str) -> text.Text:
+        """The node's label: the description, cut or padded to end where the columns start, then the columns."""
+        level_count = 0
+        ancestor = node.parent
+        while ancestor is not None:
+            level_count += 1
+            ancestor = ancestor.parent
+        # The tree draws a guide for each level above the node, and an icon before a node that expands.
+        icon_width = len(self.ICON_NODE) if node.allow_expand else 0
+        label_start = level_count * self.guide_depth + icon_width
+        description_cell = description.copy()
+        description_cell.truncate(DESCRIPTION_WIDTH - label_start, overflow="ellipsis", pad=True)
+        row = text.Text.assemble(description_cell, columns)
+        return row
 
     def on_tree_node_highlighted(self, highlighted: widgets.Tree.NodeHighlighted[str]) -> None:
         # The cursor moves by itself too, when a task is added above it; only a move with the keys
