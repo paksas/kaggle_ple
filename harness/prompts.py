@@ -51,3 +51,12 @@ started were deleted. Plan again the rest of {parent_id}."""
 
 WRITE_SUMMARY = """\
 No task is left to do. Call `finish` with the summary."""
+
+VALIDATE_TASK = """\
+{description}
+
+Its prerequisites:
+{prerequisites}
+
+Its expected outcomes:
+{expected_outcomes}"""

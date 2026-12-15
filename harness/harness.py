@@ -112,9 +112,14 @@ async def agent_loop(
             task=worker_task.description, proj=task_project, timer=timer, log=worker_log
         )
         if worker_task.status == project.TaskStatus.OPEN:
+            validation = prompts.VALIDATE_TASK.format(
+                description=worker_task.description,
+                prerequisites="\n".join([f"- {prerequisite}" for prerequisite in worker_task.prerequisites]),
+                expected_outcomes="\n".join([f"- {outcome}" for outcome in worker_task.expected_outcomes]),
+            )
             validator_log = logger.new_logger(log_name=VALIDATOR, dir=task_log_dir)
             await validator.step(
-                task=worker_task.description, proj=task_project, timer=timer, log=validator_log
+                task=validation, proj=task_project, timer=timer, log=validator_log
             )
         if worker_task.status == project.TaskStatus.OPEN:
             await task_project.close_task(worker_task.id)
