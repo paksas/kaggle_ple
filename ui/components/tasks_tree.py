@@ -64,6 +64,7 @@ class TasksTree(widgets.Tree[str]):
             project.TaskStatus.NEW: "grey50",
             project.TaskStatus.OPEN: "yellow",
             project.TaskStatus.CLOSED: "green",
+            project.TaskStatus.FAILED: "red",
         }
         for task_id, task in self._tasks.items():
             status = task.status

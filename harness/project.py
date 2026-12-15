@@ -18,6 +18,7 @@ class TaskStatus(enum.Enum):
     NEW = "new"
     OPEN = "open"
     CLOSED = "closed"
+    FAILED = "failed"
 
 
 @dataclasses.dataclass
@@ -89,6 +90,10 @@ class Project:
             raise LookupError(f"there is no task {parent_id}")
         task = Task(id=str(uuid.uuid4()), description=description, assignee=role, parent_id=parent_id)
         self._tasks.append(task)
+        for parent in self._tasks:
+            is_replanned = parent.id == parent_id and parent.status == TaskStatus.FAILED
+            if is_replanned:
+                parent.status = TaskStatus.NEW
 
     async def close_task(self, task_id: str) -> None:
         """Close a task: nobody takes it any more, and it stays in the task list.
@@ -101,6 +106,19 @@ class Project:
                 task.status = TaskStatus.CLOSED
                 return
         raise LookupError(f"there is no task {task_id}")
+
+    async def fail_task(self, reason: str) -> None:
+        """Declare that the task you are working on cannot be done: it fails, and the planner plans again around it.
+
+        Args:
+            reason: why the task cannot be done
+        """
+        for task in self._tasks:
+            if task.status == TaskStatus.OPEN:
+                task.status = TaskStatus.FAILED
+                self._notes.append(f"task {task.id} failed: {reason}")
+                return
+        raise LookupError("no task is being worked on")
 
     async def open_file(self, name: str, mode: str, content: str = "") -> str:
         """Open a file of the project, to read or to write it. The task container does not have these files.
@@ -141,7 +159,8 @@ class Project:
         """
         self._summary = summary
         for task in self._tasks:
-            task.status = TaskStatus.CLOSED
+            if task.status != TaskStatus.FAILED:
+                task.status = TaskStatus.CLOSED
 
     @property
     def finished(self) -> bool:
@@ -247,9 +266,49 @@ class Project:
         return task_count > 0
 
     def try_take_task(self, role: str) -> Task | None:
-        """Opens the oldest new task addressed to the role and returns it; None if there is none."""
-        for task in self._tasks:
-            if task.assignee == role and task.status == TaskStatus.NEW:
-                task.status = TaskStatus.OPEN
-                return task
+        """Opens the next new task of the plan addressed to the role and returns it; None if there is none."""
+        task = self._next_new_task(GOAL_ID, role)
+        if task is not None:
+            task.status = TaskStatus.OPEN
+        return task
+
+    def _next_new_task(self, parent_id: str, role: str) -> Task | None:
+        """The first new task for the role among the parts of the parent; a task with parts is done through them."""
+        parts = [task for task in self._tasks if task.parent_id == parent_id]
+        for part in parts:
+            next_subpart = self._next_new_task(part.id, role)
+            if next_subpart is not None:
+                return next_subpart
+            has_parts = any(task.parent_id == part.id for task in self._tasks)
+            if part.status == TaskStatus.NEW and part.assignee == role and not has_parts:
+                return part
         return None
+
+    def close_completed_tasks(self) -> None:
+        """Closes each new task that has parts once none of them is new or open."""
+        # A part is added after the task it is a part of, so it closes before that task.
+        for task in reversed(self._tasks):
+            parts = [part for part in self._tasks if part.parent_id == task.id]
+            unfinished_parts = [part for part in parts if part.status in (TaskStatus.NEW, TaskStatus.OPEN)]
+            if task.status == TaskStatus.NEW and parts and not unfinished_parts:
+                task.status = TaskStatus.CLOSED
+
+    def drop_new_parts(self, task_id: str) -> None:
+        """Deletes the new tasks that are parts of the task, or of the goal, with their own new parts."""
+        new_parts = [task for task in self._tasks if task.parent_id == task_id and task.status == TaskStatus.NEW]
+        for part in new_parts:
+            self._tasks.remove(part)
+            self.drop_new_parts(part.id)
+
+    def try_fail_unplanned_task(self, task_id: str) -> Task | None:
+        """Fails the task if none of its parts is new and returns it; None for the goal and for a task with a new part."""
+        if task_id == GOAL_ID:
+            return None
+        new_parts = [task for task in self._tasks if task.parent_id == task_id and task.status == TaskStatus.NEW]
+        if new_parts:
+            return None
+        for task in self._tasks:
+            if task.id == task_id:
+                task.status = TaskStatus.FAILED
+                return task
+        raise LookupError(f"there is no task {task_id}")

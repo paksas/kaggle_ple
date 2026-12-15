@@ -277,6 +277,30 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(tasks[0].status, project.TaskStatus.NEW)
         self.assertEqual(loaded.iteration_index, 1)
 
+    async def test_fail_task_fails_the_task_being_worked_on_and_notes_why(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+        await task_project.add_task(role="worker", description="Read the drawing sheets.")
+        task_project.try_take_task("worker")
+
+        await task_project.fail_task(reason="The sheets are scanned.")
+
+        tasks = await task_project.tasks()
+        scratchpad = await task_project.scratchpad()
+        self.assertEqual(tasks[0].status, project.TaskStatus.FAILED)
+        self.assertIn("The sheets are scanned.", scratchpad)
+
+    async def test_a_failed_task_given_parts_is_planned_again(self):
+        task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
+        await task_project.add_task(role="worker", description="Read the drawing sheets.")
+        failed_task = task_project.try_take_task("worker")
+        await task_project.fail_task(reason="The sheets are scanned.")
+
+        await task_project.add_task(role="worker", description="Read sheet M-101.", parent_id=failed_task.id)
+
+        taken = task_project.try_take_task("worker")
+        self.assertEqual(failed_task.status, project.TaskStatus.NEW)
+        self.assertEqual(taken.description, "Read sheet M-101.")
+
     def test_is_not_finished_at_first(self):
         task_project = project.Project(goal="Route the cable tray.", roles=["planner", "worker"])
 

@@ -20,8 +20,7 @@ CLAUDE = models.ClaudeModel(model=MODEL, effort=EFFORT, max_output_tokens=MAX_OU
 PLANNER = "planner"
 WORKER = "worker"
 VALIDATOR = "validator"
-CLEANER = "cleaner"
-ROLES = [PLANNER, WORKER, VALIDATOR, CLEANER]
+ROLES = [PLANNER, WORKER, VALIDATOR]
 
 
 def new_agents(
@@ -34,12 +33,11 @@ def new_agents(
     del_file = tools.async_method_as_tool(task_project.del_file)
     list_tasks = tools.async_method_as_tool(task_project.tasks)
     add_task = tools.async_method_as_tool(task_project.add_task)
-    close_task = tools.async_method_as_tool(task_project.close_task)
+    fail_task = tools.async_method_as_tool(task_project.fail_task)
     finish = tools.async_method_as_tool(task_project.finish)
 
     planner_tools = [read_scratchpad, list_tasks, add_task, finish]
-    cleaner_tools = [read_scratchpad, list_tasks, close_task]
-    work_tools = task_tools + [read_scratchpad, append_note, open_file, del_file]
+    work_tools = task_tools + [read_scratchpad, append_note, open_file, del_file, fail_task]
 
     planner = agent.Agent(
         role=PLANNER, instruction=prompts.PLANNER, agent_tools=planner_tools, model=CLAUDE
@@ -50,10 +48,7 @@ def new_agents(
     validator = agent.Agent(
         role=VALIDATOR, instruction=prompts.VALIDATOR, agent_tools=work_tools, model=CLAUDE
     )
-    cleaner = agent.Agent(
-        role=CLEANER, instruction=prompts.CLEANER, agent_tools=cleaner_tools, model=CLAUDE
-    )
-    return {PLANNER: planner, WORKER: worker, VALIDATOR: validator, CLEANER: cleaner}
+    return {PLANNER: planner, WORKER: worker, VALIDATOR: validator}
 
 
 async def solve(session: taskbridge.Session, resumed: bool) -> str:
@@ -91,7 +86,6 @@ async def agent_loop(
     planner = agents[PLANNER]
     worker = agents[WORKER]
     validator = agents[VALIDATOR]
-    cleaner = agents[CLEANER]
 
     iter_log_dir = logger.iteration_dir(task_project.iteration_index)
     planner_log = logger.new_logger(log_name=PLANNER, dir=iter_log_dir)
@@ -103,30 +97,36 @@ async def agent_loop(
 
     while timer.has_time_left() and not task_project.finished:
         task_project.iteration_index += 1
+        iter_log_dir = logger.iteration_dir(task_project.iteration_index)
         worker_task = task_project.try_take_task(WORKER)
         if worker_task is None:
-            raise RuntimeError("the planner created no tasks")
+            planner_log = logger.new_logger(log_name=PLANNER, dir=iter_log_dir)
+            await planner.step(
+                task=prompts.WRITE_SUMMARY, proj=task_project, timer=timer, log=planner_log
+            )
+            continue
 
         task_log_dir = logger.task_dir(worker_task.id)
         worker_log = logger.new_logger(log_name=WORKER, dir=task_log_dir)
         await worker.step(
             task=worker_task.description, proj=task_project, timer=timer, log=worker_log
         )
-        validator_log = logger.new_logger(log_name=VALIDATOR, dir=task_log_dir)
-        await validator.step(
-            task=worker_task.description, proj=task_project, timer=timer, log=validator_log
-        )
-        await task_project.close_task(worker_task.id)
+        if worker_task.status == project.TaskStatus.OPEN:
+            validator_log = logger.new_logger(log_name=VALIDATOR, dir=task_log_dir)
+            await validator.step(
+                task=worker_task.description, proj=task_project, timer=timer, log=validator_log
+            )
+        if worker_task.status == project.TaskStatus.OPEN:
+            await task_project.close_task(worker_task.id)
+            task_project.close_completed_tasks()
 
-        iter_log_dir = logger.iteration_dir(task_project.iteration_index)
-        cleaner_log = logger.new_logger(log_name=CLEANER, dir=iter_log_dir)
-        await cleaner.step(
-            task=prompts.CLOSE_UNNEEDED_TASKS, proj=task_project, timer=timer, log=cleaner_log
-        )
-        planner_log = logger.new_logger(log_name=PLANNER, dir=iter_log_dir)
-        await planner.step(
-            task=prompts.PLAN_NEXT_WORK, proj=task_project, timer=timer, log=planner_log
-        )
+        failed_task = worker_task
+        while failed_task is not None and failed_task.status == project.TaskStatus.FAILED:
+            task_project.drop_new_parts(failed_task.parent_id)
+            replan = prompts.REPLAN.format(failed_id=failed_task.id, parent_id=failed_task.parent_id)
+            planner_log = logger.new_logger(log_name=PLANNER, dir=iter_log_dir)
+            await planner.step(task=replan, proj=task_project, timer=timer, log=planner_log)
+            failed_task = task_project.try_fail_unplanned_task(failed_task.parent_id)
 
     if task_project.finished:
         return task_project.summary
