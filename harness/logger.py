@@ -4,7 +4,6 @@ import logging
 import os
 import pathlib
 import re
-import weakref
 
 
 LOGS_FOLDER = "runs"
@@ -59,21 +58,63 @@ def task_dir(project_task_id: str) -> pathlib.Path | None:
     return pathlib.Path(f"{_LOG_FOLDER}/task_{project_task_id}")
 
 
-def new_logger(log_name: str, dir: pathlib.Path | None) -> logging.Logger:
-    logger = logging.Logger(log_name)
-    if dir is None:
+class LogManager:
+    """Makes each logger once; all of them write into the folder of the current task or iteration, or of the run."""
+
+    def __init__(self) -> None:
+        self._loggers: list[logging.Logger] = []
+        self._iteration_index: int | None = None
+        self._task_id: str | None = None
+
+    def new_logger(self, log_name: str) -> logging.Logger:
+        """A logger that writes into the folder of the current task or iteration, or of the run before either."""
+        managed_logger = logging.Logger(log_name)
+        self._loggers.append(managed_logger)
+        folder = self._current_folder()
+        _write_into(managed_logger, folder)
+        return managed_logger
+
+    def set_iteration_index(self, iteration_index: int) -> None:
+        """Starts the iteration: the loggers write into its folder until a task is set."""
+        self._iteration_index = iteration_index
+        self._task_id = None
+        self._point_loggers()
+
+    def set_task_id(self, task_id: str) -> None:
+        """Starts the task: the loggers write into its folder until the next iteration starts."""
+        self._task_id = task_id
+        self._point_loggers()
+
+    def _current_folder(self) -> pathlib.Path | None:
+        if self._task_id is not None:
+            return task_dir(self._task_id)
+        if self._iteration_index is not None:
+            return iteration_dir(self._iteration_index)
+        return root_dir()
+
+    def _point_loggers(self) -> None:
+        folder = self._current_folder()
+        for managed_logger in self._loggers:
+            _write_into(managed_logger, folder)
+
+
+def _write_into(managed_logger: logging.Logger, folder: pathlib.Path | None) -> None:
+    """Closes the file the logger wrote into and points it at its file in the folder; None writes nowhere."""
+    old_handlers = list(managed_logger.handlers)
+    for old_handler in old_handlers:
+        managed_logger.removeHandler(old_handler)
+        old_handler.close()
+    if folder is None:
         pass_through = logging.NullHandler()
-        logger.addHandler(pass_through)
-        return logger
-    os.makedirs(dir, exist_ok=True)
-    log_path = dir / f"{log_name}.log"
-    handler = logging.FileHandler(log_path)
+        managed_logger.addHandler(pass_through)
+        return
+    os.makedirs(folder, exist_ok=True)
+    log_path = folder / f"{managed_logger.name}.log"
+    # The file appears only once the logger writes into it, so a folder holds only the logs it has.
+    handler = logging.FileHandler(log_path, delay=True)
     formatter = logging.Formatter(RECORD_FORMAT)
     handler.setFormatter(formatter)
-    logger.addHandler(handler)
-
-    weakref.finalize(logger, handler.close)
-    return logger
+    managed_logger.addHandler(handler)
 
 def read_logs(task_name: str) -> list[Log]:
     logs = []

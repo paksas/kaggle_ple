@@ -1,10 +1,54 @@
 import collections
 import logging
+from typing import Awaitable, Callable
 
 from harness import agent
 from harness import project
-from harness import prompts
 from harness import session_timer
+from harness import tools
+
+PLANNER = "planner"
+
+_INSTRUCTION = """\
+Your role is planner. You manage the task list; the worker and the validator do the work. \
+Do the task you are given, and nothing else.
+- Before you review the work, read the task list with `tasks` and the agents' reports \
+with `scratchpad`.
+- A task you add says one thing to do: one deliverable or one requirement of the goal. \
+Never put two things to do into one task.
+- A task you add names the files it is about and how its result can be checked.
+- A task's `expected_outcomes` are what it produces; its `prerequisites` are what it needs \
+before it can start.
+- Each prerequisite of a task is an expected outcome of another task with the same \
+`parent_id`, in the same words. Only the first task of a plan has no prerequisites.
+- A task you add is a part of the goal or a part of another task: give that one as its \
+`parent_id`. When the worker could not do a task, or the validator found its result wrong, \
+decide whether the task was too large to do in one go. If it was, add its parts as its \
+children, with that task as their `parent_id`. If it was not, add the task that fixes it \
+as its sibling, with the same `parent_id` as that task.
+- Add tasks for the worker only. Every task the worker finishes goes to the validator \
+without a task from you.
+"""
+
+_BREAK_DOWN_GOAL = """\
+Break the goal down into tasks for the worker. Add one task for each deliverable and \
+each requirement of the goal, in the order they have to be done."""
+
+_REPLAN = """\
+Task {failed_id} failed; the scratchpad says why. The tasks of {parent_id} that were not \
+started were deleted. Plan again the rest of {parent_id}."""
+
+_FIX_PLAN = """\
+Your plan does not hold together, so the tasks you added were deleted:
+{tasks}
+
+What is wrong with it:
+{errors}
+
+Add the tasks again, fixed."""
+
+_WRITE_SUMMARY = """\
+No task is left to do. Call `finish` with the summary."""
 
 
 def _linearize(tasks: list[project.Task], start_task: project.Task) -> list[project.Task]:
@@ -79,18 +123,36 @@ def _check_errors(linearized_tasks: list[project.Task], all_tasks: list[project.
     return errors
 
 
-async def plan(
-    planner: agent.Agent,
+def _agent_tools(task_project: project.Project) -> list[Callable[..., Awaitable[str]]]:
+    read_scratchpad = tools.async_method_as_tool(task_project.scratchpad)
+    list_tasks = tools.async_method_as_tool(task_project.tasks)
+    add_task = tools.async_method_as_tool(task_project.add_task)
+    finish = tools.async_method_as_tool(task_project.finish)
+    planner_tools = [read_scratchpad, list_tasks, add_task, finish]
+    return planner_tools
+
+
+async def _plan(
+    executor: agent.AgentExecutor,
     planning: str,
     task_project: project.Project,
     timer: session_timer.Timer,
     log: logging.Logger,
 ) -> None:
     """Has the planner add tasks until each plan it adds holds together, and puts each plan in the order to do it."""
+    planner_tools = _agent_tools(task_project)
     planner_task = planning
     while timer.has_time_left():
         tasks_before = await task_project.tasks()
-        await planner.step(task=planner_task, proj=task_project, timer=timer, log=log)
+        await executor.step(
+            role=PLANNER,
+            instruction=_INSTRUCTION,
+            agent_tools=planner_tools,
+            task=planner_task,
+            proj=task_project,
+            timer=timer,
+            log=log,
+        )
         all_tasks = await task_project.tasks()
         added_tasks = [task for task in all_tasks if task not in tasks_before]
 
@@ -124,5 +186,47 @@ async def plan(
         error_lines = [f"- {error}" for error in errors]
         deleted_text = "\n".join(deleted_lines)
         errors_text = "\n".join(error_lines)
-        planner_task = prompts.FIX_PLAN.format(tasks=deleted_text, errors=errors_text)
+        planner_task = _FIX_PLAN.format(tasks=deleted_text, errors=errors_text)
 
+
+
+async def break_down_goal(
+    executor: agent.AgentExecutor,
+    task_project: project.Project,
+    timer: session_timer.Timer,
+    log: logging.Logger,
+) -> None:
+    """Has the planner break the goal down into a plan."""
+    await _plan(executor, _BREAK_DOWN_GOAL, task_project, timer, log)
+
+
+async def replan(
+    executor: agent.AgentExecutor,
+    failed_task: project.Task,
+    task_project: project.Project,
+    timer: session_timer.Timer,
+    log: logging.Logger,
+) -> None:
+    """Deletes the not started tasks beside the failed one and has the planner plan the rest of their parent again."""
+    task_project.drop_new_parts(failed_task.parent_id)
+    replanning = _REPLAN.format(failed_id=failed_task.id, parent_id=failed_task.parent_id)
+    await _plan(executor, replanning, task_project, timer, log)
+
+
+async def write_summary(
+    executor: agent.AgentExecutor,
+    task_project: project.Project,
+    timer: session_timer.Timer,
+    log: logging.Logger,
+) -> None:
+    """Has the planner write the final message with `finish`."""
+    planner_tools = _agent_tools(task_project)
+    await executor.step(
+        role=PLANNER,
+        instruction=_INSTRUCTION,
+        agent_tools=planner_tools,
+        task=_WRITE_SUMMARY,
+        proj=task_project,
+        timer=timer,
+        log=log,
+    )

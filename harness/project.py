@@ -68,9 +68,8 @@ class Task:
 
 class Project:
 
-    def __init__(self, goal: str, roles: list[str]) -> None:
+    def __init__(self, goal: str) -> None:
         self._goal = goal
-        self._roles = roles
         self._tasks: list[Task] = []
         self._notes: list[str] = []
         self._summary: str | None = None
@@ -121,9 +120,6 @@ class Project:
             expected_outcomes: what it produces
             parent_id: the id of the task this one is a part of, or goal for a part of the goal itself
         """
-        if role not in self._roles:
-            known_roles = ", ".join(self._roles)
-            raise KeyError(f"error: no agent has the role {role}; the roles are: {known_roles}")
         task_ids = [task.id for task in self._tasks]
         if parent_id != GOAL_ID and parent_id not in task_ids:
             raise LookupError(f"there is no task {parent_id}")
@@ -253,14 +249,14 @@ class Project:
             file_path.write_text(content)
 
     @classmethod
-    def deserialize(cls, folder_name: str, roles: list[str]) -> Self:
-        """Makes the project that serialize wrote into the folder; its roles are not written there."""
+    def deserialize(cls, folder_name: str) -> Self:
+        """Makes the project that serialize wrote into the folder."""
         log_dir = logger.root_dir()
         assert log_dir is not None
         folder = log_dir / folder_name
         goal_path = folder / "goal.txt"
         goal = goal_path.read_text()
-        project = cls(goal=goal, roles=roles)
+        project = cls(goal=goal)
 
         iteration_path = folder / "iteration.txt"
         iteration_text = iteration_path.read_text()

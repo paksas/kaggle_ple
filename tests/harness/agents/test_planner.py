@@ -1,6 +1,6 @@
 import unittest
 
-from harness import agents
+from harness.agents import planner
 from harness import project
 
 
@@ -22,8 +22,8 @@ class PlanTests(unittest.TestCase):
             ),
         ]
 
-        linearized_tasks = agents.linearize(tasks, tasks[0])
-        errors = agents.check_errors(linearized_tasks, tasks)
+        linearized_tasks = planner._linearize(tasks, tasks[0])
+        errors = planner._check_errors(linearized_tasks, tasks)
 
         self.assertEqual(errors, [])
 
@@ -39,8 +39,8 @@ class PlanTests(unittest.TestCase):
             ),
         ]
 
-        linearized_tasks = agents.linearize(tasks, tasks[0])
-        errors = agents.check_errors(linearized_tasks, tasks)
+        linearized_tasks = planner._linearize(tasks, tasks[0])
+        errors = planner._check_errors(linearized_tasks, tasks)
 
         self.assertEqual(errors, ["unconnected prerequisite: no task produces 'loads', which task b needs"])
 
@@ -56,8 +56,8 @@ class PlanTests(unittest.TestCase):
             ),
         ]
 
-        linearized_tasks = agents.linearize(tasks, tasks[0])
-        errors = agents.check_errors(linearized_tasks, tasks)
+        linearized_tasks = planner._linearize(tasks, tasks[0])
+        errors = planner._check_errors(linearized_tasks, tasks)
 
         self.assertEqual(errors, ["obsolete outcome: no task needs task a's 'photos'"])
 
@@ -81,8 +81,8 @@ class PlanTests(unittest.TestCase):
             ),
         ]
 
-        linearized_tasks = agents.linearize(tasks, tasks[0])
-        errors = agents.check_errors(linearized_tasks, tasks)
+        linearized_tasks = planner._linearize(tasks, tasks[0])
+        errors = planner._check_errors(linearized_tasks, tasks)
 
         self.assertEqual(errors, ["unreachable tasks: the walk from task a never reaches tasks x, y"])
 
@@ -102,8 +102,8 @@ class PlanTests(unittest.TestCase):
             ),
         ]
 
-        linearized_tasks = agents.linearize(tasks, tasks[0])
-        errors = agents.check_errors(linearized_tasks, tasks)
+        linearized_tasks = planner._linearize(tasks, tasks[0])
+        errors = planner._check_errors(linearized_tasks, tasks)
 
         self.assertEqual(errors, ["unreachable tasks: the walk from task e never reaches tasks a, b"])
 
@@ -123,7 +123,7 @@ class PlanTests(unittest.TestCase):
             ),
         ]
 
-        linear_order = agents.linearize(tasks, tasks[2])
+        linear_order = planner._linearize(tasks, tasks[2])
 
         linear_ids = [task.id for task in linear_order]
         self.assertEqual(linear_ids, ["a", "b", "c"])

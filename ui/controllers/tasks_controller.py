@@ -50,8 +50,7 @@ class TasksController:
             raise ValueError("Log folder not set")
 
         try:
-            # The ui adds no tasks, so the project it reads needs no roles.
-            saved_project = project.Project.deserialize(PROJECT_FOLDER, roles=[])
+            saved_project = project.Project.deserialize(PROJECT_FOLDER)
         except FileNotFoundError:
             # The harness has not saved the project yet, or is saving it now.
             return

@@ -1,5 +1,7 @@
+import asyncio
+import contextlib
 import logging
-from typing import Awaitable, Callable
+from typing import AsyncGenerator, Awaitable, Callable
 
 from harness import models
 from harness import project
@@ -18,23 +20,21 @@ Your task:
 {task}"""
 
 
-class Agent:
-    """Works on the task it is given, following its instruction."""
+class AgentExecutor:
+    """Runs the agentic loop: the model works on a task with the tools it is given."""
 
-    def __init__(
+    def __init__(self, model: models.ClaudeModel) -> None:
+        self._model = model
+
+    async def step(
         self,
         role: str,
         instruction: str,
         agent_tools: list[Callable[..., Awaitable[str]]],
-        model: models.ClaudeModel,
-    ) -> None:
-        self._role = role
-        self._instruction = instruction
-        self._tools = agent_tools
-        self._model = model
-
-    async def step(
-        self, task: str, proj: project.Project, timer: session_timer.Timer, log: logging.Logger
+        task: str,
+        proj: project.Project,
+        timer: session_timer.Timer,
+        log: logging.Logger,
     ) -> None:
         """Works on the task until the model replies without a tool call or the time runs out."""
         # The ui reads the description of the task from this record.
@@ -42,7 +42,7 @@ class Agent:
 
         chat_history = [
             BRIEFING.format(
-                instruction=self._instruction,
+                instruction=instruction,
                 goal=proj.goal,
                 task=task,
             )
@@ -51,7 +51,7 @@ class Agent:
 
         while timer.has_time_left():
             prompt = "\n\n".join(chat_history)
-            completion = await self._model.complete(prompt, self._tools)
+            completion = await self._model.complete(prompt, agent_tools)
 
             if completion.tool_calls:
                 # tool calling mode - the "agent" is "working"
@@ -68,9 +68,28 @@ class Agent:
                     chat_history.append(result_text)
             else:
                 # no tool calls - that's the sign the "agent" stopped "working" and is ready to "respond"
-                note = f"[{self._role}] {task}\n{completion.response}"
+                note = f"[{role}] {task}\n{completion.response}"
                 await proj.append_note(note)
                 proj.serialize("project")
                 log.info("finished the task:\n%s", completion.response)
                 return
         log.info("ran out of time on the task: %s", task)
+
+
+class ExecutorPool:
+    """Agent executors that the behaviours run on, each lent to one behaviour at a time."""
+
+    def __init__(self, model: models.ClaudeModel, size: int) -> None:
+        self._free_executors: asyncio.Queue[AgentExecutor] = asyncio.Queue()
+        for _ in range(size):
+            executor = AgentExecutor(model)
+            self._free_executors.put_nowait(executor)
+
+    @contextlib.asynccontextmanager
+    async def executor(self) -> AsyncGenerator[AgentExecutor, None]:
+        """Lends a free executor for the time of the block, waiting for one if all are lent."""
+        executor = await self._free_executors.get()
+        try:
+            yield executor
+        finally:
+            self._free_executors.put_nowait(executor)
