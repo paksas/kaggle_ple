@@ -1,7 +1,6 @@
 import asyncio
-import contextlib
 import logging
-from typing import AsyncGenerator, Awaitable, Callable
+from typing import Awaitable, Callable
 
 from harness import models
 from harness import project
@@ -35,8 +34,8 @@ class AgentExecutor:
         proj: project.Project,
         timer: session_timer.Timer,
         log: logging.Logger,
-    ) -> None:
-        """Works on the task until the model replies without a tool call or the time runs out."""
+    ) -> str:
+        """Works on the task until the model replies without a tool call, and returns the reply."""
         # The ui reads the description of the task from this record.
         log.info("took the task: {description: %s}", task)
 
@@ -68,12 +67,11 @@ class AgentExecutor:
                     chat_history.append(result_text)
             else:
                 # no tool calls - that's the sign the "agent" stopped "working" and is ready to "respond"
-                note = f"[{role}] {task}\n{completion.response}"
-                await proj.append_note(note)
                 proj.serialize("project")
                 log.info("finished the task:\n%s", completion.response)
-                return
+                return completion.response
         log.info("ran out of time on the task: %s", task)
+        raise TimeoutError("ran out of time")
 
 
 class ExecutorPool:
@@ -85,11 +83,8 @@ class ExecutorPool:
             executor = AgentExecutor(model)
             self._free_executors.put_nowait(executor)
 
-    @contextlib.asynccontextmanager
-    async def executor(self) -> AsyncGenerator[AgentExecutor, None]:
-        """Lends a free executor for the time of the block, waiting for one if all are lent."""
-        executor = await self._free_executors.get()
-        try:
-            yield executor
-        finally:
-            self._free_executors.put_nowait(executor)
+    def executor(self) -> AgentExecutor:
+        """The next executor, in turn."""
+        executor = self._free_executors.get_nowait()
+        self._free_executors.put_nowait(executor)
+        return executor

@@ -10,5 +10,11 @@
         ".",
         "-p",
         "test_*.py"
+    ],
+    "pylint.args": [
+        "--disable=missing-module-docstring",
+        "--disable=missing-class-docstring",
+        "--disable=missing-function-docstring",
+        "--disable=broad-exception-caught"
     ]
 }

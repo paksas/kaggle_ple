@@ -4,7 +4,7 @@ from typing import Self
 import uuid
 
 from harness import logger
-from harness.tasks import GOAL_ID, Task, TaskStatus
+from harness import tasks
 
 
 # A name without folders, so a saved file cannot land outside the project's folder.
@@ -14,8 +14,8 @@ FILE_NAME = r"\w[\w .-]*"
 class Project:
 
     def __init__(self, goal: str) -> None:
-        self._root_task = Task(
-            id=GOAL_ID,
+        self._root_task = tasks.Task(
+            id="goal",
             description=goal,
             assignee="planner",
             parent_id="",
@@ -32,7 +32,7 @@ class Project:
         return self._root_task.description
 
     @property
-    def root_task(self) -> Task:
+    def root_task(self) -> tasks.Task:
         """The goal, whose parts are the tasks of the project."""
         return self._root_task
 
@@ -54,7 +54,7 @@ class Project:
         text = "\n\n".join(self._notes)
         return text
 
-    async def tasks(self) -> list[Task]:
+    async def tasks(self) -> list[tasks.Task]:
         """Read the task list: all tasks, each followed by its parts, each with its id and status."""
         all_tasks = list(self._root_task.walk())
         return all_tasks
@@ -65,7 +65,7 @@ class Project:
         description: str,
         prerequisites: list[str],
         expected_outcomes: list[str],
-        parent_id: str = GOAL_ID,
+        parent_id: str = "",
     ) -> None:
         """Add a task to the end of the task list.
 
@@ -79,7 +79,7 @@ class Project:
         parent_task = self.get_task(parent_id)
         if parent_task is None:
             raise LookupError(f"there is no task {parent_id}")
-        task = Task(
+        task = tasks.Task(
             id=str(uuid.uuid4()),
             description=description,
             assignee=role,
@@ -88,8 +88,8 @@ class Project:
             expected_outcomes=expected_outcomes,
         )
         parent_task.children.append(task)
-        if parent_task.status == TaskStatus.FAILED:
-            parent_task.status = TaskStatus.NEW
+        if parent_task.status == tasks.TaskStatus.FAILED:
+            parent_task.status = tasks.TaskStatus.NEW
 
     async def close_task(self, task_id: str) -> None:
         """Close a task: nobody takes it any more, and it stays in the task list.
@@ -100,20 +100,7 @@ class Project:
         task = self.get_task(task_id)
         if task is None:
             raise LookupError(f"there is no task {task_id}")
-        task.status = TaskStatus.CLOSED
-
-    async def fail_task(self, reason: str) -> None:
-        """Declare that the task you are working on cannot be done: it fails, and the planner plans again around it.
-
-        Args:
-            reason: why the task cannot be done
-        """
-        for task in self._root_task.walk():
-            if task.status == TaskStatus.OPEN:
-                task.status = TaskStatus.FAILED
-                self._notes.append(f"task {task.id} failed: {reason}")
-                return
-        raise LookupError("no task is being worked on")
+        task.status = tasks.TaskStatus.CLOSED
 
     async def open_file(self, name: str, mode: str, content: str = "") -> str:
         """Open a file of the project, to read or to write it. The task container does not have these files.
@@ -153,9 +140,6 @@ class Project:
             summary: the final message: each deliverable, where it is, and the key results
         """
         self._summary = summary
-        for task in self._root_task.walk():
-            if task.status != TaskStatus.FAILED:
-                task.status = TaskStatus.CLOSED
 
     @property
     def finished(self) -> bool:
@@ -208,7 +192,7 @@ class Project:
         folder = log_dir / folder_name
         tasks_path = folder / "tasks.txt"
         tasks_text = tasks_path.read_text()
-        root_task = Task.deserialize(tasks_text)
+        root_task = tasks.Task.deserialize(tasks_text)
         project = cls(goal=root_task.description)
         project._root_task = root_task
 
@@ -217,12 +201,12 @@ class Project:
         project.iteration_index = int(iteration_text)
 
         # The iteration that worked on the open tasks was interrupted, so it starts over.
-        open_tasks = [task for task in project._root_task.walk() if task.status == TaskStatus.OPEN]
+        open_tasks = [task for task in project._root_task.walk() if task.status == tasks.TaskStatus.OPEN]
         if open_tasks:
             project.iteration_index -= 1
         for open_task in open_tasks:
             # The work on an open task was interrupted, so it starts over.
-            open_task.status = TaskStatus.NEW
+            open_task.status = tasks.TaskStatus.NEW
 
         scratchpad_path = folder / "scratchpad.txt"
         scratchpad = scratchpad_path.read_text()
@@ -244,6 +228,6 @@ class Project:
         task_count = len(self._root_task.children)
         return task_count > 0
 
-    def get_task(self, task_id: str) -> Task | None:
+    def get_task(self, task_id: str) -> tasks.Task | None:
         found_task = self._root_task.find(task_id)
         return found_task
