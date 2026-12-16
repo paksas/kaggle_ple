@@ -69,14 +69,15 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
             prerequisites=[],
             expected_outcomes=[],
         )
-        task_project.try_take_task("worker")
+        all_tasks = await task_project.tasks()
+        all_tasks[1].status = project.TaskStatus.OPEN
 
         tasks = await task_project.tasks()
 
         descriptions = [task.description for task in tasks]
         self.assertEqual(
             descriptions,
-            ["Read the drawing sheets.", "Review the routing.", "Route the cable tray."],
+            ["Route the cable tray.", "Read the drawing sheets.", "Review the routing.", "Route the cable tray."],
         )
 
     async def test_tasks_gives_a_list_the_caller_can_change_without_changing_the_project(self):
@@ -105,10 +106,10 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
         )
 
         has_tasks = task_project.has_tasks()
-        task = task_project.try_take_task("worker")
+        tasks = await task_project.tasks()
         self.assertTrue(has_tasks)
-        self.assertEqual(task.assignee, "worker")
-        self.assertEqual(task.description, "Read the drawing sheets.")
+        self.assertEqual(tasks[1].assignee, "worker")
+        self.assertEqual(tasks[1].description, "Read the drawing sheets.")
 
     async def test_add_task_gives_every_task_an_id_of_its_own(self):
         task_project = project.Project(goal="Route the cable tray.")
@@ -126,9 +127,8 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
             expected_outcomes=[],
         )
 
-        first_task = task_project.try_take_task("worker")
-        second_task = task_project.try_take_task("worker")
-        self.assertNotEqual(first_task.id, second_task.id)
+        tasks = await task_project.tasks()
+        self.assertNotEqual(tasks[1].id, tasks[2].id)
 
     async def test_close_task_raises_for_an_id_no_task_has(self):
         task_project = project.Project(goal="Route the cable tray.")
@@ -143,48 +143,7 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
             await task_project.close_task("an id no task has")
 
         tasks = await task_project.tasks()
-        self.assertEqual(tasks[0].status, project.TaskStatus.NEW)
-
-    async def test_try_take_task_removes_and_returns_the_oldest_task_of_the_role(self):
-        task_project = project.Project(goal="Route the cable tray.")
-        await task_project.add_task(
-            role="planner", description="Plan the work.", prerequisites=[], expected_outcomes=[]
-        )
-        await task_project.add_task(
-            role="worker",
-            description="Read the drawing sheets.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-        await task_project.add_task(
-            role="worker",
-            description="Route the cable tray.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-
-        first_taken = task_project.try_take_task("worker")
-        second_taken = task_project.try_take_task("worker")
-
-        has_tasks = task_project.has_tasks()
-        self.assertEqual(first_taken.description, "Read the drawing sheets.")
-        self.assertEqual(second_taken.description, "Route the cable tray.")
-        self.assertTrue(has_tasks)
-
-    async def test_try_take_task_returns_none_when_the_role_has_no_task(self):
-        task_project = project.Project(goal="Route the cable tray.")
-        await task_project.add_task(
-            role="worker",
-            description="Read the drawing sheets.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-
-        taken = task_project.try_take_task("planner")
-
-        has_tasks = task_project.has_tasks()
-        self.assertIsNone(taken)
-        self.assertTrue(has_tasks)
+        self.assertEqual(tasks[1].status, project.TaskStatus.NEW)
 
     def test_serialize_creates_the_folder_and_writes_the_goal_into_it(self):
         task_project = project.Project(goal="Route the cable tray.")
@@ -218,7 +177,10 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
         tasks = tasks_path.read_text()
         self.assertRegex(
             tasks,
-            r"^id: [0-9a-f-]{36}; parent: goal; assignee: worker; status: new; "
+            r"^id: goal; parent: ; assignee: planner; status: new; "
+            r"description: Route the cable tray\.; prerequisites: \[\]; expected_outcomes: \[\]\n"
+            r"\n"
+            r"id: [0-9a-f-]{36}; parent: goal; assignee: worker; status: new; "
             r"description: Read the drawing sheets\.; "
             r"prerequisites: \[\]; expected_outcomes: \[\]\n"
             r"\n"
@@ -269,7 +231,8 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
         )
         folder = pathlib.Path("runs/cable-tray/project")
         task_project.serialize("project")
-        task_project.try_take_task("worker")
+        all_tasks = await task_project.tasks()
+        all_tasks[1].status = project.TaskStatus.OPEN
 
         task_project.serialize("project")
 
@@ -277,7 +240,10 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
         tasks = tasks_path.read_text()
         self.assertRegex(
             tasks,
-            r"^id: [0-9a-f-]{36}; parent: goal; assignee: worker; status: open; "
+            r"^id: goal; parent: ; assignee: planner; status: new; "
+            r"description: Route the cable tray\.; prerequisites: \[\]; expected_outcomes: \[\]\n"
+            r"\n"
+            r"id: [0-9a-f-]{36}; parent: goal; assignee: worker; status: open; "
             r"description: Read the drawing sheets\.; "
             r"prerequisites: \[\]; expected_outcomes: \[\]$",
         )
@@ -343,13 +309,14 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
             expected_outcomes=[],
         )
         task_project.iteration_index = 2
-        task_project.try_take_task("worker")
+        all_tasks = await task_project.tasks()
+        all_tasks[1].status = project.TaskStatus.OPEN
         task_project.serialize("project")
 
         loaded = project.Project.deserialize("project")
 
         tasks = await loaded.tasks()
-        self.assertEqual(tasks[0].status, project.TaskStatus.NEW)
+        self.assertEqual(tasks[1].status, project.TaskStatus.NEW)
         self.assertEqual(loaded.iteration_index, 1)
 
     async def test_fail_task_fails_the_task_being_worked_on_and_notes_why(self):
@@ -360,13 +327,14 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
             prerequisites=[],
             expected_outcomes=[],
         )
-        task_project.try_take_task("worker")
+        all_tasks = await task_project.tasks()
+        all_tasks[1].status = project.TaskStatus.OPEN
 
         await task_project.fail_task(reason="The sheets are scanned.")
 
         tasks = await task_project.tasks()
         scratchpad = await task_project.scratchpad()
-        self.assertEqual(tasks[0].status, project.TaskStatus.FAILED)
+        self.assertEqual(tasks[1].status, project.TaskStatus.FAILED)
         self.assertIn("The sheets are scanned.", scratchpad)
 
     async def test_a_failed_task_given_parts_is_planned_again(self):
@@ -377,7 +345,9 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
             prerequisites=[],
             expected_outcomes=[],
         )
-        failed_task = task_project.try_take_task("worker")
+        all_tasks = await task_project.tasks()
+        failed_task = all_tasks[1]
+        failed_task.status = project.TaskStatus.OPEN
         await task_project.fail_task(reason="The sheets are scanned.")
 
         await task_project.add_task(
@@ -388,9 +358,8 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
             parent_id=failed_task.id,
         )
 
-        taken = task_project.try_take_task("worker")
         self.assertEqual(failed_task.status, project.TaskStatus.NEW)
-        self.assertEqual(taken.description, "Read sheet M-101.")
+        self.assertEqual(failed_task.children[0].description, "Read sheet M-101.")
 
     def test_is_not_finished_at_first(self):
         task_project = project.Project(goal="Route the cable tray.")

@@ -1,76 +1,27 @@
-import ast
-import dataclasses
-import enum
 import re
 import shutil
 from typing import Self
 import uuid
 
 from harness import logger
+from harness.tasks import GOAL_ID, Task, TaskStatus
 
 
 # A name without folders, so a saved file cannot land outside the project's folder.
 FILE_NAME = r"\w[\w .-]*"
 
-GOAL_ID = "goal"
-
-
-class TaskStatus(enum.Enum):
-    NEW = "new"
-    OPEN = "open"
-    CLOSED = "closed"
-    FAILED = "failed"
-
-
-@dataclasses.dataclass
-class Task:
-    id: str
-    description: str
-    assignee: str
-    parent_id: str
-    prerequisites: list[str]
-    expected_outcomes: list[str]
-    status: TaskStatus = TaskStatus.NEW
-
-    def serialize(self) -> str:
-        return (
-            f"id: {self.id}; parent: {self.parent_id}; assignee: {self.assignee}; "
-            f"status: {self.status.value}; description: {self.description}"
-            f"; prerequisites: {self.prerequisites}; expected_outcomes: {self.expected_outcomes}"
-        )
-
-    @classmethod
-    def deserialize(cls, tasks_text: str) -> 'Task':
-        task_format = (
-            r"id: ([^;]+); parent: ([^;]+); assignee: ([^;]+); status: ([^;]+); description: (.*)"
-            r"; prerequisites: (\[.*\]); expected_outcomes: (\[.*\])"
-        )
-        fields = re.fullmatch(task_format, tasks_text, flags=re.DOTALL)
-        if fields is None:
-            raise ValueError(f"this is not a task that serialize wrote: {tasks_text}")
-        task_id, parent_id, assignee, status_text, description, prerequisites_text, outcomes_text = fields.groups()
-        # serialize writes the lists as Python writes them.
-        prerequisites = ast.literal_eval(prerequisites_text)
-        expected_outcomes = ast.literal_eval(outcomes_text)
-        status = TaskStatus(status_text)
-        task = cls(
-            id=task_id,
-            description=description,
-            assignee=assignee,
-            parent_id=parent_id,
-            prerequisites=prerequisites,
-            expected_outcomes=expected_outcomes,
-            status=status,
-        )
-        return task
-
-
 
 class Project:
 
     def __init__(self, goal: str) -> None:
-        self._goal = goal
-        self._tasks: list[Task] = []
+        self._root_task = Task(
+            id=GOAL_ID,
+            description=goal,
+            assignee="planner",
+            parent_id="",
+            prerequisites=[],
+            expected_outcomes=[],
+        )
         self._notes: list[str] = []
         self._summary: str | None = None
         self.iteration_index = 0
@@ -78,7 +29,12 @@ class Project:
 
     @property
     def goal(self) -> str:
-        return self._goal
+        return self._root_task.description
+
+    @property
+    def root_task(self) -> Task:
+        """The goal, whose parts are the tasks of the project."""
+        return self._root_task
 
     @property
     def files(self) -> dict[str, str]:
@@ -99,9 +55,9 @@ class Project:
         return text
 
     async def tasks(self) -> list[Task]:
-        """Read the task list: all tasks, oldest first, each with its id and status."""
-        tasks = list(self._tasks)
-        return tasks
+        """Read the task list: all tasks, each followed by its parts, each with its id and status."""
+        all_tasks = list(self._root_task.walk())
+        return all_tasks
 
     async def add_task(
         self,
@@ -120,8 +76,8 @@ class Project:
             expected_outcomes: what it produces
             parent_id: the id of the task this one is a part of, or goal for a part of the goal itself
         """
-        task_ids = [task.id for task in self._tasks]
-        if parent_id != GOAL_ID and parent_id not in task_ids:
+        parent_task = self.get_task(parent_id)
+        if parent_task is None:
             raise LookupError(f"there is no task {parent_id}")
         task = Task(
             id=str(uuid.uuid4()),
@@ -131,11 +87,9 @@ class Project:
             prerequisites=prerequisites,
             expected_outcomes=expected_outcomes,
         )
-        self._tasks.append(task)
-        for parent in self._tasks:
-            is_replanned = parent.id == parent_id and parent.status == TaskStatus.FAILED
-            if is_replanned:
-                parent.status = TaskStatus.NEW
+        parent_task.children.append(task)
+        if parent_task.status == TaskStatus.FAILED:
+            parent_task.status = TaskStatus.NEW
 
     async def close_task(self, task_id: str) -> None:
         """Close a task: nobody takes it any more, and it stays in the task list.
@@ -143,11 +97,10 @@ class Project:
         Args:
             task_id: the task's id
         """
-        for task in self._tasks:
-            if task.id == task_id:
-                task.status = TaskStatus.CLOSED
-                return
-        raise LookupError(f"there is no task {task_id}")
+        task = self.get_task(task_id)
+        if task is None:
+            raise LookupError(f"there is no task {task_id}")
+        task.status = TaskStatus.CLOSED
 
     async def fail_task(self, reason: str) -> None:
         """Declare that the task you are working on cannot be done: it fails, and the planner plans again around it.
@@ -155,7 +108,7 @@ class Project:
         Args:
             reason: why the task cannot be done
         """
-        for task in self._tasks:
+        for task in self._root_task.walk():
             if task.status == TaskStatus.OPEN:
                 task.status = TaskStatus.FAILED
                 self._notes.append(f"task {task.id} failed: {reason}")
@@ -200,7 +153,7 @@ class Project:
             summary: the final message: each deliverable, where it is, and the key results
         """
         self._summary = summary
-        for task in self._tasks:
+        for task in self._root_task.walk():
             if task.status != TaskStatus.FAILED:
                 task.status = TaskStatus.CLOSED
 
@@ -222,10 +175,9 @@ class Project:
         folder.mkdir(parents=True, exist_ok=True)
 
         goal_path = folder / "goal.txt"
-        goal_path.write_text(self._goal)
+        goal_path.write_text(self.goal)
 
-        task_texts = [task.serialize() for task in self._tasks]
-        tasks_text = "\n\n".join(task_texts)
+        tasks_text = self._root_task.serialize()
         tasks_path = folder / "tasks.txt"
         tasks_path.write_text(tasks_text)
 
@@ -254,28 +206,23 @@ class Project:
         log_dir = logger.root_dir()
         assert log_dir is not None
         folder = log_dir / folder_name
-        goal_path = folder / "goal.txt"
-        goal = goal_path.read_text()
-        project = cls(goal=goal)
+        tasks_path = folder / "tasks.txt"
+        tasks_text = tasks_path.read_text()
+        root_task = Task.deserialize(tasks_text)
+        project = cls(goal=root_task.description)
+        project._root_task = root_task
 
         iteration_path = folder / "iteration.txt"
         iteration_text = iteration_path.read_text()
         project.iteration_index = int(iteration_text)
 
-        tasks_path = folder / "tasks.txt"
-        tasks_text = tasks_path.read_text()
-        # A task's text starts a line with its id; its description can hold empty lines.
-        task_texts = re.split(r"\n\n(?=id: [^;]+; parent: )", tasks_text)
-        written_tasks = [Task.deserialize(task_text) for task_text in task_texts if task_text]
         # The iteration that worked on the open tasks was interrupted, so it starts over.
-        open_tasks = [task for task in written_tasks if task.status == TaskStatus.OPEN]
+        open_tasks = [task for task in project._root_task.walk() if task.status == TaskStatus.OPEN]
         if open_tasks:
             project.iteration_index -= 1
-        for task in written_tasks:
+        for open_task in open_tasks:
             # The work on an open task was interrupted, so it starts over.
-            if task.status == TaskStatus.OPEN:
-                task.status = TaskStatus.NEW
-            project._tasks.append(task)
+            open_task.status = TaskStatus.NEW
 
         scratchpad_path = folder / "scratchpad.txt"
         scratchpad = scratchpad_path.read_text()
@@ -294,59 +241,9 @@ class Project:
         return project
 
     def has_tasks(self) -> bool:
-        task_count = len(self._tasks)
+        task_count = len(self._root_task.children)
         return task_count > 0
 
-    def try_take_task(self, role: str) -> Task | None:
-        """Opens the next new task of the plan addressed to the role and returns it; None if there is none."""
-        task = self._next_new_task(GOAL_ID, role)
-        if task is not None:
-            task.status = TaskStatus.OPEN
-        return task
-
-    def _next_new_task(self, parent_id: str, role: str) -> Task | None:
-        """The first new task for the role among the parts of the parent; a task with parts is done through them."""
-        parts = [task for task in self._tasks if task.parent_id == parent_id]
-        for part in parts:
-            next_subpart = self._next_new_task(part.id, role)
-            if next_subpart is not None:
-                return next_subpart
-            has_parts = any(task.parent_id == part.id for task in self._tasks)
-            if part.status == TaskStatus.NEW and part.assignee == role and not has_parts:
-                return part
-        return None
-
-    def close_completed_tasks(self) -> None:
-        """Closes each new task that has parts once none of them is new or open."""
-        # A part is added after the task it is a part of, so it closes before that task.
-        for task in reversed(self._tasks):
-            parts = [part for part in self._tasks if part.parent_id == task.id]
-            unfinished_parts = [part for part in parts if part.status in (TaskStatus.NEW, TaskStatus.OPEN)]
-            if task.status == TaskStatus.NEW and parts and not unfinished_parts:
-                task.status = TaskStatus.CLOSED
-
-    def drop_new_parts(self, task_id: str) -> None:
-        """Deletes the new tasks that are parts of the task, or of the goal, with their own new parts."""
-        new_parts = [task for task in self._tasks if task.parent_id == task_id and task.status == TaskStatus.NEW]
-        for part in new_parts:
-            self._tasks.remove(part)
-            self.drop_new_parts(part.id)
-
-    def order_tasks(self, ordered_tasks: list[Task]) -> None:
-        """Moves the tasks to the end of the task list, in the given order."""
-        for task in ordered_tasks:
-            self._tasks.remove(task)
-        self._tasks.extend(ordered_tasks)
-
-    def try_fail_unplanned_task(self, task_id: str) -> Task | None:
-        """Fails the task if none of its parts is new and returns it; None for the goal and for a task with a new part."""
-        if task_id == GOAL_ID:
-            return None
-        new_parts = [task for task in self._tasks if task.parent_id == task_id and task.status == TaskStatus.NEW]
-        if new_parts:
-            return None
-        for task in self._tasks:
-            if task.id == task_id:
-                task.status = TaskStatus.FAILED
-                return task
-        raise LookupError(f"there is no task {task_id}")
+    def get_task(self, task_id: str) -> Task | None:
+        found_task = self._root_task.find(task_id)
+        return found_task

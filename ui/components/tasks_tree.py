@@ -94,6 +94,9 @@ class TasksTree(widgets.Tree[str]):
                 assignee=task.assignee, prerequisites=prerequisite_count, outcomes=outcome_count
             )
             task_node = self._task_nodes[task_id]
+            # The goal's row names the columns.
+            if task_node is self.root:
+                continue
             task_row = self._row(task_node, description, columns)
             task_node.set_label(task_row)
 
