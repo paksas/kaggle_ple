@@ -62,6 +62,9 @@ class TaskManager:
             yield operator
             if operator.task.status != tasks.TaskStatus.FAILED:
                 operator.success()
+        except taskbridge.Cancelled:
+            # The run was stopped: the task is not done, and it did not fail either.
+            raise
         except Exception as ex:
             operator.fail(str(ex))
 
