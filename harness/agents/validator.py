@@ -93,5 +93,7 @@ async def check_work(
     )
 
     is_failed = reply.lstrip().startswith(_FAILED)
+    if is_failed:
+        log.error("failed the task")
     error = reply if is_failed else ""
     return ValidatorResult(error=error)

@@ -205,6 +205,7 @@ async def _plan(
         )
         is_failed = reply.lstrip().startswith(_FAILED)
         if is_failed:
+            log.error("failed the task")
             failed_result = PlannerResult(error=reply)
             return failed_result
 
@@ -237,6 +238,7 @@ async def _write_summary(
     )
     is_failed = reply.lstrip().startswith(_FAILED)
     if is_failed:
+        log.error("failed the task")
         failed_result = PlannerResult(error=reply)
         return failed_result
     summary_result = PlannerResult(summary=reply)
