@@ -91,7 +91,7 @@ class TasksTree(widgets.Tree[str]):
     def set_agents(self, agents: list[state.AgentLog]) -> None:
         """Marks the tasks the agents have worked on."""
         task_logs = [task_log for agent in agents for task_log in agent.task_logs]
-        self._worked_on = [task_log.task_id for task_log in task_logs]
+        self._worked_on = [task_log.task_id for task_log in task_logs if task_log.working]
         self._show_tasks()
 
     def _show_tasks(self) -> None:
