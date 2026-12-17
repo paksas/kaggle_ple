@@ -66,6 +66,8 @@ class AgentsTree(widgets.Tree[SelectNode]):
                     "  ",
                     (task_log.last_message, color),
                 )
+                if task_log.working:
+                    label.stylize("orange1")
 
                 # Agents can work on the same task, each with a log of its own, and an agent can
                 # take a task again once a stopped run goes on.
