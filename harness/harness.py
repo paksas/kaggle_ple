@@ -125,7 +125,7 @@ async def harness_loop(
             if worker_result.error:
                 task_operator.fail(worker_result.error)
             else:
-                validator_result = await agents.check_work(executor, worker_task, worker_result, task_project, task_tools, timer, validator_log)
+                validator_result = await agents.check_work(executor, task_operator.task, worker_result.report, task_project, task_tools, timer, validator_log)
                 if validator_result.error:
                     task_operator.fail(validator_result.error)
 

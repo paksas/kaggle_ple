@@ -28,14 +28,14 @@ class AgentStepTests(unittest.IsolatedAsyncioTestCase):
         prompt = model.complete.await_args.args[0]
         self.assertIn("Your task:\nfirst", prompt)
 
-    async def test_agent_logs_progress_to_scratchpad(self):
+    async def test_agent_returns_the_models_reply(self):
         task_project = project.Project(goal="route the tray")
 
         model = AsyncMock()
         model.complete.return_value = claude.CompletionResponse("done", [], None)
 
         executor = agent.AgentExecutor(model=model)
-        await executor.step(
+        reply = await executor.step(
             role="worker",
             instruction="work",
             agent_tools=[],
@@ -45,9 +45,7 @@ class AgentStepTests(unittest.IsolatedAsyncioTestCase):
             log=MagicMock(),
         )
 
-        scratchpad = await task_project.scratchpad()
-
-        self.assertIn("done", scratchpad)
+        self.assertEqual(reply, "done")
 
 
 if __name__ == "__main__":
