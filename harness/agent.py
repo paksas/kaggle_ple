@@ -7,6 +7,11 @@ from harness import session_timer
 from harness import tools
 
 
+# What the turn's log holds for what the model thought before its tool calls.
+THOUGHT_TRACE = """\
+You thought:
+{thinking}"""
+
 # What the turn's log holds for each tool call of the model.
 TOOL_TRACE = """\
 You called {call}, and it returned:
@@ -40,6 +45,9 @@ class AgentExecutor:
             if completion.tool_calls:
                 # tool calling mode - the "agent" is "working"
                 log.debug("the model replied:\n%s", completion.response)
+                if completion.thinking:
+                    thought_trace = THOUGHT_TRACE.format(thinking=completion.thinking)
+                    chat_history.append(thought_trace)
                 chat_history.append(completion.response)
                 for tool_call in completion.tool_calls:
                     formatted_tool_call = tools.tool_call_to_str(tool_call)

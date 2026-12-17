@@ -44,6 +44,7 @@ class CompletionResponse:
     response: str  # the text the model wrote
     tool_calls: list[functools.partial[Awaitable[str]]]  # each one is a tool with the model's arguments filled in
     usage: Usage
+    thinking: str = ""  # the summary of what the model thought before it answered; adaptive thinking can skip it
 
 
 class ClaudeModel:
@@ -98,9 +99,10 @@ class ClaudeModel:
                 log.debug("the model thought:\n%s", block.thinking)
 
         response = "".join(block.text for block in reply.content if block.type == "text")
+        thinking = "\n\n".join(block.thinking for block in reply.content if block.type == "thinking")
         calls = _tool_calls(reply, tools)
         usage = _usage(reply.usage)
-        completion = CompletionResponse(response, calls, usage)
+        completion = CompletionResponse(response, calls, usage, thinking)
         return completion
 
 
