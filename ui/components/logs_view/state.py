@@ -5,6 +5,9 @@ from typing import Self
 
 from harness import logger
 
+# An agent's briefing ends with the task it took, under this heading.
+_TASK_HEADING = "Your task:\n"
+
 
 @dataclasses.dataclass
 class TaskLog:
@@ -40,11 +43,12 @@ def _task_logs(log: logger.Log, run_started: datetime.datetime | None) -> list[T
         first_record = part_records[0]
         last_record = part_records[-1]
         # A message can go on for lines; the first says what it is about.
-        first_message, _, _ = first_record.message.partition("\n")
         last_message, _, _ = last_record.message.partition("\n")
-        around_description = first_message.split("description: ", 1)
-        description = around_description[-1]
-        description = description.removesuffix("}")
+        around_briefing = first_record.message.split("description: ", 1)
+        briefing = around_briefing[-1]
+        briefing = briefing.removesuffix("}")
+        _, _, task = briefing.rpartition(_TASK_HEADING)
+        description, _, _ = task.partition("\n")
         # An agent's last message about a task says how the task ended; an error ends it too.
         closing_messages = ("finished the task:", "ran out of time on the task:")
         said_how_it_ended = last_message.startswith(closing_messages)
