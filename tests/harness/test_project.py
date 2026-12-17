@@ -27,22 +27,6 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(task_project.goal, "Route the cable tray.")
 
-    async def test_scratchpad_starts_empty(self):
-        task_project = project.Project(goal="Route the cable tray.")
-
-        scratchpad = await task_project.scratchpad()
-
-        self.assertEqual(scratchpad, "")
-
-    async def test_append_note_puts_the_note_last_on_the_scratchpad(self):
-        task_project = project.Project(goal="Route the cable tray.")
-        await task_project.append_note("Rows run east to west.")
-
-        await task_project.append_note("The tray enters through the north wall.")
-
-        scratchpad = await task_project.scratchpad()
-        self.assertEqual(scratchpad, "Rows run east to west.\n\nThe tray enters through the north wall.")
-
     def test_serialize_creates_the_folder_and_writes_the_goal_into_it(self):
         task_project = project.Project(goal="Route the cable tray.")
         folder = pathlib.Path("runs/cable-tray/project")
@@ -52,18 +36,6 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
         goal_path = folder / "goal.txt"
         goal = goal_path.read_text()
         self.assertEqual(goal, "Route the cable tray.")
-
-    async def test_serialize_writes_the_scratchpad(self):
-        task_project = project.Project(goal="Route the cable tray.")
-        await task_project.append_note("Rows run east to west.")
-        await task_project.append_note("The tray is 600 mm wide.")
-        folder = pathlib.Path("runs/cable-tray/project")
-
-        task_project.serialize("project")
-
-        scratchpad_path = folder / "scratchpad.txt"
-        scratchpad = scratchpad_path.read_text()
-        self.assertEqual(scratchpad, "Rows run east to west.\n\nThe tray is 600 mm wide.")
 
     async def test_serialize_writes_the_summary_of_a_finished_project(self):
         task_project = project.Project(goal="Route the cable tray.")

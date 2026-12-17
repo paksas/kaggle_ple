@@ -17,7 +17,6 @@ _FAILED = "FAILED:"
 _INSTRUCTION = """\
 Your role is planner. You manage the task tree; the worker and the validator do the work. \
 Do the task you are given, and nothing else.
-- Before you change the plan, read the agents' reports with `scratchpad`.
 - A task you add says one thing to do: one deliverable or one requirement of the goal. \
 Never put two things to do into one task.
 - A task you add names the files it is about and how its result can be checked.
@@ -46,7 +45,7 @@ Break the goal down into tasks for the worker. Add one task for each deliverable
 each requirement of the goal."""
 
 _REPLAN = """\
-These tasks failed; the scratchpad has the agents' reports on them:
+These tasks failed, each with the agent's report on why:
 {failed_tasks}
 
 The task tree:
@@ -178,11 +177,10 @@ class _PlanEditor:
 def _agent_tools(
     task_project: project.Project, plan_editor: _PlanEditor
 ) -> list[Callable[..., Awaitable[str]]]:
-    read_scratchpad = tools.async_method_as_tool(task_project.scratchpad)
     add_task = tools.async_method_as_tool(plan_editor.add_task)
     change_task = tools.async_method_as_tool(plan_editor.change_task)
     delete_task = tools.async_method_as_tool(plan_editor.delete_task)
-    planner_tools = [read_scratchpad, add_task, change_task, delete_task]
+    planner_tools = [add_task, change_task, delete_task]
     return planner_tools
 
 
@@ -230,11 +228,10 @@ async def _write_summary(
     """Has the planner write the final message."""
     tree_text = task_project.task_tree.serialize()
     summary_request = _WRITE_SUMMARY.format(tree=tree_text)
-    read_scratchpad = tools.async_method_as_tool(task_project.scratchpad)
     briefing = _BRIEFING.format(instruction=_INSTRUCTION, goal=task_project.goal, task=summary_request)
     reply = await executor.step(
         instruction=briefing,
-        agent_tools=[read_scratchpad],
+        agent_tools=[],
         timer=timer,
         log=log,
     )

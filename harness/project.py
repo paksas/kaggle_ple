@@ -15,7 +15,6 @@ class Project:
     def __init__(self, goal: str) -> None:
         self._goal = goal
         self._task_tree = tasks.TaskTree([])
-        self._notes: list[str] = []
         self._summary: str | None = None
         self.iteration_index = 0
         self._files: dict[str, str] = {}
@@ -32,19 +31,6 @@ class Project:
     def files(self) -> dict[str, str]:
         """The files created by the harness."""
         return self._files
-
-    async def append_note(self, note: str) -> None:
-        """Add a note to the end of the scratchpad, the memory all agents share.
-
-        Args:
-            note: the text to add
-        """
-        self._notes.append(note)
-
-    async def scratchpad(self) -> str:
-        """Read the scratchpad: the notes added so far, oldest first."""
-        text = "\n\n".join(self._notes)
-        return text
 
     async def tasks(self) -> list[tasks.Task]:
         """Read the task list: all tasks, each with its id and status."""
@@ -114,10 +100,6 @@ class Project:
         tasks_path = folder / "tasks.txt"
         tasks_path.write_text(tasks_text)
 
-        scratchpad = "\n\n".join(self._notes)
-        scratchpad_path = folder / "scratchpad.txt"
-        scratchpad_path.write_text(scratchpad)
-
         summary_path = folder / "summary.txt"
         summary_path.unlink(missing_ok=True)
         if self._summary is not None:
@@ -158,11 +140,6 @@ class Project:
         for open_task in open_tasks:
             # The work on an open task was interrupted, so it starts over.
             open_task.status = tasks.TaskStatus.NEW
-
-        scratchpad_path = folder / "scratchpad.txt"
-        scratchpad = scratchpad_path.read_text()
-        if scratchpad:
-            project._notes.append(scratchpad)
 
         summary_path = folder / "summary.txt"
         if summary_path.exists():
