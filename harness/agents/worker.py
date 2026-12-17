@@ -23,6 +23,16 @@ reopen it to check it.
 - If you cannot do the task, start your reply with `FAILED:` and the reason.
 """
 
+# What the agent's turn starts with.
+_BRIEFING = """\
+{instruction}
+
+The goal:
+{goal}
+
+Your task:
+{task}"""
+
 
 @dataclasses.dataclass(frozen=True)
 class WorkerResult:
@@ -51,12 +61,10 @@ async def do_work(
 ) -> WorkerResult:
     """Has the worker do the task."""
     worker_tools = _agent_tools(task_project, task_tools)
+    briefing = _BRIEFING.format(instruction=_INSTRUCTION, goal=task_project.goal, task=task.description)
     reply = await executor.step(
-        role=WORKER,
-        instruction=_INSTRUCTION,
+        instruction=briefing,
         agent_tools=worker_tools,
-        task=task.description,
-        proj=task_project,
         timer=timer,
         log=log,
     )

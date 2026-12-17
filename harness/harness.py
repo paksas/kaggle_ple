@@ -114,9 +114,11 @@ async def harness_loop(
             return planner_result.error
         elif planner_result.summary:
             await task_project.finish(planner_result.summary)
+            task_project.serialize("project")
             return planner_result.summary
         else:
             task_mgr.update_plan(planner_result.plan_diffs)
+        task_project.serialize("project")
 
         with task_mgr.get_next_task("worker") as task_operator:
             log_manager.set_task_id(task_operator.task.id)
@@ -128,6 +130,7 @@ async def harness_loop(
                 validator_result = await agents.check_work(executor, task_operator.task, worker_result.report, task_project, task_tools, timer, validator_log)
                 if validator_result.error:
                     task_operator.fail(validator_result.error)
+        task_project.serialize("project")
 
     raise TimeoutError("Run out of time")
     

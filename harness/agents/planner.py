@@ -31,6 +31,16 @@ without a task from you.
 - If the task cannot be done, start your reply with `FAILED:` and the reason.
 """
 
+# What the agent's turn starts with.
+_BRIEFING = """\
+{instruction}
+
+The goal:
+{goal}
+
+Your task:
+{task}"""
+
 _BREAK_DOWN_GOAL = """\
 Break the goal down into tasks for the worker. Add one task for each deliverable and \
 each requirement of the goal."""
@@ -188,12 +198,10 @@ async def _plan(
     planner_tools = _agent_tools(task_project, plan_editor)
     planner_task = planning
     while timer.has_time_left():
+        briefing = _BRIEFING.format(instruction=_INSTRUCTION, goal=task_project.goal, task=planner_task)
         reply = await executor.step(
-            role=PLANNER,
-            instruction=_INSTRUCTION,
+            instruction=briefing,
             agent_tools=planner_tools,
-            task=planner_task,
-            proj=task_project,
             timer=timer,
             log=log,
         )
@@ -223,12 +231,10 @@ async def _write_summary(
     tree_text = task_project.task_tree.serialize()
     summary_request = _WRITE_SUMMARY.format(tree=tree_text)
     read_scratchpad = tools.async_method_as_tool(task_project.scratchpad)
+    briefing = _BRIEFING.format(instruction=_INSTRUCTION, goal=task_project.goal, task=summary_request)
     reply = await executor.step(
-        role=PLANNER,
-        instruction=_INSTRUCTION,
+        instruction=briefing,
         agent_tools=[read_scratchpad],
-        task=summary_request,
-        proj=task_project,
         timer=timer,
         log=log,
     )

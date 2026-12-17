@@ -26,6 +26,16 @@ exactly what is wrong and how you found it.
 - If a check failed, start your reply with `FAILED:`.
 """
 
+# What the agent's turn starts with.
+_BRIEFING = """\
+{instruction}
+
+The goal:
+{goal}
+
+Your task:
+{task}"""
+
 _VALIDATE_TASK = """\
 {description}
 
@@ -76,12 +86,10 @@ async def check_work(
         report=worker_result_summary,
     )
     validator_tools = _agent_tools(task_project, task_tools)
+    briefing = _BRIEFING.format(instruction=_INSTRUCTION, goal=task_project.goal, task=validation)
     reply = await executor.step(
-        role=VALIDATOR,
-        instruction=_INSTRUCTION,
+        instruction=briefing,
         agent_tools=validator_tools,
-        task=validation,
-        proj=task_project,
         timer=timer,
         log=log,
     )
