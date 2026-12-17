@@ -85,7 +85,7 @@ class ClaudeModel:
             "model": self._model,
             "max_tokens": self._max_output_tokens,
             "messages": [user_message],
-            "thinking": {"type": "adaptive"},
+            "thinking": {"type": "adaptive", "display": "summarized"},
             "output_config": {"effort": self._effort},
         }
         if tools:
@@ -93,6 +93,9 @@ class ClaudeModel:
             request["tools"] = descriptions
         reply = await self._client.messages.create(**request)
         log.debug("the model stopped: %s, after %d output tokens", reply.stop_reason, reply.usage.output_tokens)
+        for block in reply.content:
+            if block.type == "thinking":
+                log.debug("the model thought:\n%s", block.thinking)
 
         response = "".join(block.text for block in reply.content if block.type == "text")
         calls = _tool_calls(reply, tools)
