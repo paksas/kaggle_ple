@@ -1,7 +1,6 @@
 import re
 import shutil
 from typing import Self
-import uuid
 
 from harness import logger
 from harness import tasks
@@ -14,14 +13,8 @@ FILE_NAME = r"\w[\w .-]*"
 class Project:
 
     def __init__(self, goal: str) -> None:
-        self._root_task = tasks.Task(
-            id="goal",
-            description=goal,
-            assignee="planner",
-            parent_id="",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
+        self._goal = goal
+        self._task_tree = tasks.TaskTree([])
         self._notes: list[str] = []
         self._summary: str | None = None
         self.iteration_index = 0
@@ -29,12 +22,11 @@ class Project:
 
     @property
     def goal(self) -> str:
-        return self._root_task.description
+        return self._goal
 
     @property
-    def root_task(self) -> tasks.Task:
-        """The goal, whose parts are the tasks of the project."""
-        return self._root_task
+    def task_tree(self) -> tasks.TaskTree:
+        return self._task_tree
 
     @property
     def files(self) -> dict[str, str]:
@@ -55,52 +47,9 @@ class Project:
         return text
 
     async def tasks(self) -> list[tasks.Task]:
-        """Read the task list: all tasks, each followed by its parts, each with its id and status."""
-        all_tasks = list(self._root_task.walk())
+        """Read the task list: all tasks, each with its id and status."""
+        all_tasks = list(self._task_tree.tasks)
         return all_tasks
-
-    async def add_task(
-        self,
-        role: str,
-        description: str,
-        prerequisites: list[str],
-        expected_outcomes: list[str],
-        parent_id: str = "",
-    ) -> None:
-        """Add a task to the end of the task list.
-
-        Args:
-            role: who has to do it, one of the roles your instruction names
-            description: what has to be done
-            prerequisites: what has to exist before it can start
-            expected_outcomes: what it produces
-            parent_id: the id of the task this one is a part of, or goal for a part of the goal itself
-        """
-        parent_task = self.get_task(parent_id)
-        if parent_task is None:
-            raise LookupError(f"there is no task {parent_id}")
-        task = tasks.Task(
-            id=str(uuid.uuid4()),
-            description=description,
-            assignee=role,
-            parent_id=parent_id,
-            prerequisites=prerequisites,
-            expected_outcomes=expected_outcomes,
-        )
-        parent_task.children.append(task)
-        if parent_task.status == tasks.TaskStatus.FAILED:
-            parent_task.status = tasks.TaskStatus.NEW
-
-    async def close_task(self, task_id: str) -> None:
-        """Close a task: nobody takes it any more, and it stays in the task list.
-
-        Args:
-            task_id: the task's id
-        """
-        task = self.get_task(task_id)
-        if task is None:
-            raise LookupError(f"there is no task {task_id}")
-        task.status = tasks.TaskStatus.CLOSED
 
     async def open_file(self, name: str, mode: str, content: str = "") -> str:
         """Open a file of the project, to read or to write it. The task container does not have these files.
@@ -161,7 +110,7 @@ class Project:
         goal_path = folder / "goal.txt"
         goal_path.write_text(self.goal)
 
-        tasks_text = self._root_task.serialize()
+        tasks_text = self._task_tree.serialize()
         tasks_path = folder / "tasks.txt"
         tasks_path.write_text(tasks_text)
 
@@ -190,18 +139,20 @@ class Project:
         log_dir = logger.root_dir()
         assert log_dir is not None
         folder = log_dir / folder_name
+        goal_path = folder / "goal.txt"
+        goal = goal_path.read_text()
+        project = cls(goal=goal)
+
         tasks_path = folder / "tasks.txt"
         tasks_text = tasks_path.read_text()
-        root_task = tasks.Task.deserialize(tasks_text)
-        project = cls(goal=root_task.description)
-        project._root_task = root_task
+        project._task_tree = tasks.TaskTree.deserialize(tasks_text)
 
         iteration_path = folder / "iteration.txt"
         iteration_text = iteration_path.read_text()
         project.iteration_index = int(iteration_text)
 
         # The iteration that worked on the open tasks was interrupted, so it starts over.
-        open_tasks = [task for task in project._root_task.walk() if task.status == tasks.TaskStatus.OPEN]
+        open_tasks = [task for task in project._task_tree.tasks if task.status == tasks.TaskStatus.OPEN]
         if open_tasks:
             project.iteration_index -= 1
         for open_task in open_tasks:
@@ -223,11 +174,3 @@ class Project:
         for file_path in files_folder.glob("[!.]*"):
             project._files[file_path.name] = file_path.read_text()
         return project
-
-    def has_tasks(self) -> bool:
-        task_count = len(self._root_task.children)
-        return task_count > 0
-
-    def get_task(self, task_id: str) -> tasks.Task | None:
-        found_task = self._root_task.find(task_id)
-        return found_task

@@ -12,16 +12,6 @@ from harness import tasks
 from harness import tools
 
 
-
-def _fail_unplanned_parent(failed_task: tasks.Task, task_project: project.Project) -> tasks.Task | None:
-    """Fails the parent the planner made no plan for and returns it; None for a task without a parent."""
-    parent_task = task_project.get_task(failed_task.parent_id)
-    if parent_task is None:
-        return None
-    parent_task.status = tasks.TaskStatus.FAILED
-    return parent_task
-
-
 class TaskOperator:
 
     def __init__(self, task: tasks.Task) -> None:
@@ -46,34 +36,45 @@ class TaskManager:
 
     @contextlib.contextmanager
     def get_next_task(self, owner_id: str) -> Generator[TaskOperator, None, None]:
-        for task in self._task_project.root_task.walk():
-            if task.assignee == owner_id and task.status == tasks.TaskStatus.NEW:
-                operator = TaskOperator(task)
-                try:
-                    yield operator
-                    operator.success()
-                except Exception as ex:
-                    operator.fail(str(ex))
+        all_tasks: list[tasks.Task] = self._task_project.task_tree.tasks
+        closed_tasks: list[tasks.Task] = [task for task in all_tasks if task.status == tasks.TaskStatus.CLOSED]
 
-    def update_plan(self, plan: list[tasks.Task]) -> None:
-        parent_id = plan[0].parent_id
-        parent_task = self._task_project.get_task(parent_id)
-        if parent_task is None:
-            raise LookupError(f"there is no task {parent_id}")
-
-        for part in parent_task.children:
-            if part.status == tasks.TaskStatus.NEW:
-                part.status = tasks.TaskStatus.FAILED
-
-        for task in plan:
-            await self._task_project.add_task(
-                role=task.assignee,
-                description=task.description,
-                prerequisites=task.prerequisites,
-                expected_outcomes=task.expected_outcomes,
-                parent_id=task.parent_id,
+        def is_produced(prerequisite: str) -> bool:
+            return any(
+                tasks.match_outcome_prerequisite(outcome, prerequisite)
+                for closed_task in closed_tasks
+                for outcome in closed_task.expected_outcomes
             )
 
+        def is_ready(task: tasks.Task) -> bool:
+            return (
+                task.assignee == owner_id
+                and task.status == tasks.TaskStatus.NEW
+                and all(is_produced(prerequisite) for prerequisite in task.prerequisites)
+            )
+
+        ready_tasks: list[tasks.Task] = [task for task in all_tasks if is_ready(task)]
+        if not ready_tasks:
+            raise LookupError(f"no task is ready for the {owner_id}")
+
+        operator = TaskOperator(ready_tasks[0])
+        try:
+            yield operator
+            if operator.task.status != tasks.TaskStatus.FAILED:
+                operator.success()
+        except Exception as ex:
+            operator.fail(str(ex))
+
+    def update_plan(self, plan_diffs: list[tasks.TaskDiff]) -> None:
+        for diff in plan_diffs:
+            diff.apply(self._task_project.task_tree)
+        
+        errors = self._task_project.task_tree.check()
+        # TODO: at this point we would have to return the errors back to planner,
+        # creating a sub-loop inside the top-level harness loop.
+        # So it's better to pass the project tree to the planner behavior, 
+        # have it produce results, attempt to aplly them to the tree, and then feed
+        # any errors back to the agent
 
 
 async def harness_loop(
@@ -108,16 +109,14 @@ async def harness_loop(
         task_project.iteration_index += 1
         log_manager.set_iteration_index(task_project.iteration_index)
 
-        with task_mgr.get_next_task("planner") as task_operator:
-            planner_result = await agents.plan_work(executor, task_operator.task, task_project, timer, planner_log)
-            if planner_result.error:
-                task_operator.fail(planner_result.error)
-                return planner_result.error
-            elif planner_result.summary:
-                await task_project.finish(planner_result.summary)
-                return planner_result.summary
-            else:
-                task_mgr.update_plan(planner_result.plan)
+        planner_result = await agents.plan_work(executor, task_project, timer, planner_log)
+        if planner_result.error:
+            return planner_result.error
+        elif planner_result.summary:
+            await task_project.finish(planner_result.summary)
+            return planner_result.summary
+        else:
+            task_mgr.update_plan(planner_result.plan_diffs)
 
         with task_mgr.get_next_task("worker") as task_operator:
             log_manager.set_task_id(task_operator.task.id)

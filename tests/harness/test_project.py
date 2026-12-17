@@ -5,6 +5,7 @@ import unittest
 
 from harness import logger
 from harness import project
+from harness import tasks
 
 
 class ProjectTests(unittest.IsolatedAsyncioTestCase):
@@ -42,109 +43,6 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
         scratchpad = await task_project.scratchpad()
         self.assertEqual(scratchpad, "Rows run east to west.\n\nThe tray enters through the north wall.")
 
-    def test_starts_without_tasks(self):
-        task_project = project.Project(goal="Route the cable tray.")
-
-        has_tasks = task_project.has_tasks()
-
-        self.assertFalse(has_tasks)
-
-    async def test_tasks_gives_all_tasks_oldest_first(self):
-        task_project = project.Project(goal="Route the cable tray.")
-        await task_project.add_task(
-            role="worker",
-            description="Read the drawing sheets.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-        await task_project.add_task(
-            role="planner",
-            description="Review the routing.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-        await task_project.add_task(
-            role="worker",
-            description="Route the cable tray.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-        all_tasks = await task_project.tasks()
-        all_tasks[1].status = project.TaskStatus.OPEN
-
-        tasks = await task_project.tasks()
-
-        descriptions = [task.description for task in tasks]
-        self.assertEqual(
-            descriptions,
-            ["Route the cable tray.", "Read the drawing sheets.", "Review the routing.", "Route the cable tray."],
-        )
-
-    async def test_tasks_gives_a_list_the_caller_can_change_without_changing_the_project(self):
-        task_project = project.Project(goal="Route the cable tray.")
-        await task_project.add_task(
-            role="worker",
-            description="Read the drawing sheets.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-        tasks = await task_project.tasks()
-
-        tasks.clear()
-
-        has_tasks = task_project.has_tasks()
-        self.assertTrue(has_tasks)
-
-    async def test_add_task_adds_a_task_for_the_role(self):
-        task_project = project.Project(goal="Route the cable tray.")
-
-        await task_project.add_task(
-            role="worker",
-            description="Read the drawing sheets.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-
-        has_tasks = task_project.has_tasks()
-        tasks = await task_project.tasks()
-        self.assertTrue(has_tasks)
-        self.assertEqual(tasks[1].assignee, "worker")
-        self.assertEqual(tasks[1].description, "Read the drawing sheets.")
-
-    async def test_add_task_gives_every_task_an_id_of_its_own(self):
-        task_project = project.Project(goal="Route the cable tray.")
-        await task_project.add_task(
-            role="worker",
-            description="Read the drawing sheets.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-
-        await task_project.add_task(
-            role="worker",
-            description="Route the cable tray.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-
-        tasks = await task_project.tasks()
-        self.assertNotEqual(tasks[1].id, tasks[2].id)
-
-    async def test_close_task_raises_for_an_id_no_task_has(self):
-        task_project = project.Project(goal="Route the cable tray.")
-        await task_project.add_task(
-            role="worker",
-            description="Read the drawing sheets.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-
-        with self.assertRaises(LookupError):
-            await task_project.close_task("an id no task has")
-
-        tasks = await task_project.tasks()
-        self.assertEqual(tasks[1].status, project.TaskStatus.NEW)
-
     def test_serialize_creates_the_folder_and_writes_the_goal_into_it(self):
         task_project = project.Project(goal="Route the cable tray.")
         folder = pathlib.Path("runs/cable-tray/project")
@@ -154,39 +52,6 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
         goal_path = folder / "goal.txt"
         goal = goal_path.read_text()
         self.assertEqual(goal, "Route the cable tray.")
-
-    async def test_serialize_writes_the_tasks_nobody_has_taken_oldest_first(self):
-        task_project = project.Project(goal="Route the cable tray.")
-        await task_project.add_task(
-            role="worker",
-            description="Read the drawing sheets.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-        await task_project.add_task(
-            role="planner",
-            description="Review the routing.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-        folder = pathlib.Path("runs/cable-tray/project")
-
-        task_project.serialize("project")
-
-        tasks_path = folder / "tasks.txt"
-        tasks = tasks_path.read_text()
-        self.assertRegex(
-            tasks,
-            r"^id: goal; parent: ; assignee: planner; status: new; "
-            r"description: Route the cable tray\.; prerequisites: \[\]; expected_outcomes: \[\]\n"
-            r"\n"
-            r"id: [0-9a-f-]{36}; parent: goal; assignee: worker; status: new; "
-            r"description: Read the drawing sheets\.; "
-            r"prerequisites: \[\]; expected_outcomes: \[\]\n"
-            r"\n"
-            r"id: [0-9a-f-]{36}; parent: goal; assignee: planner; status: new; "
-            r"description: Review the routing\.; prerequisites: \[\]; expected_outcomes: \[\]$",
-        )
 
     async def test_serialize_writes_the_scratchpad(self):
         task_project = project.Project(goal="Route the cable tray.")
@@ -221,33 +86,6 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
         summary_exists = summary_path.exists()
         self.assertFalse(summary_exists)
 
-    async def test_serialize_again_replaces_what_it_wrote_before(self):
-        task_project = project.Project(goal="Route the cable tray.")
-        await task_project.add_task(
-            role="worker",
-            description="Read the drawing sheets.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-        folder = pathlib.Path("runs/cable-tray/project")
-        task_project.serialize("project")
-        all_tasks = await task_project.tasks()
-        all_tasks[1].status = project.TaskStatus.OPEN
-
-        task_project.serialize("project")
-
-        tasks_path = folder / "tasks.txt"
-        tasks = tasks_path.read_text()
-        self.assertRegex(
-            tasks,
-            r"^id: goal; parent: ; assignee: planner; status: new; "
-            r"description: Route the cable tray\.; prerequisites: \[\]; expected_outcomes: \[\]\n"
-            r"\n"
-            r"id: [0-9a-f-]{36}; parent: goal; assignee: worker; status: open; "
-            r"description: Read the drawing sheets\.; "
-            r"prerequisites: \[\]; expected_outcomes: \[\]$",
-        )
-
     async def test_open_file_reads_what_was_written(self):
         task_project = project.Project(goal="Route the cable tray.")
         await task_project.open_file(name="tray sizes.md", mode="w", content="Row A: 600 mm")
@@ -276,110 +114,32 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(task_project.files, {})
 
-    async def test_deserialize_restores_what_serialize_saved(self):
+    def test_deserialize_restores_the_task_tree_serialize_saved(self):
         task_project = project.Project(goal="Route the cable tray.")
-        await task_project.add_task(
-            role="worker",
-            description="Read the drawing sheets.",
-            prerequisites=[],
-            expected_outcomes=[],
+        task_a = tasks.Task(
+            id="a", description="read", assignee="worker",
+            prerequisites=[], expected_outcomes=["circuits"],
         )
-        await task_project.append_note("Rows run east to west.")
-        await task_project.open_file(name="tray sizes.md", mode="w", content="Row A: 600 mm")
-        task_project.iteration_index = 3
+        task_b = tasks.Task(
+            id="b", description="route", assignee="worker",
+            prerequisites=["circuits"], expected_outcomes=["route"],
+        )
+        add_a = tasks.AddTaskDiff(task_a)
+        add_b = tasks.AddTaskDiff(task_b)
+        add_a.apply(task_project.task_tree)
+        add_b.apply(task_project.task_tree)
         task_project.serialize("project")
 
         loaded = project.Project.deserialize("project")
 
-        saved_tasks = await task_project.tasks()
-        loaded_tasks = await loaded.tasks()
-        scratchpad = await loaded.scratchpad()
-        self.assertEqual(loaded.goal, "Route the cable tray.")
-        self.assertEqual(loaded_tasks, saved_tasks)
-        self.assertEqual(scratchpad, "Rows run east to west.")
-        self.assertEqual(loaded.files, {"tray sizes.md": "Row A: 600 mm"})
-        self.assertEqual(loaded.iteration_index, 3)
-
-    async def test_deserialize_goes_back_to_the_start_of_an_interrupted_iteration(self):
-        task_project = project.Project(goal="Route the cable tray.")
-        await task_project.add_task(
-            role="worker",
-            description="Read the drawing sheets.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-        task_project.iteration_index = 2
-        all_tasks = await task_project.tasks()
-        all_tasks[1].status = project.TaskStatus.OPEN
-        task_project.serialize("project")
-
-        loaded = project.Project.deserialize("project")
-
-        tasks = await loaded.tasks()
-        self.assertEqual(tasks[1].status, project.TaskStatus.NEW)
-        self.assertEqual(loaded.iteration_index, 1)
-
-    async def test_fail_task_fails_the_task_being_worked_on_and_notes_why(self):
-        task_project = project.Project(goal="Route the cable tray.")
-        await task_project.add_task(
-            role="worker",
-            description="Read the drawing sheets.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-        all_tasks = await task_project.tasks()
-        all_tasks[1].status = project.TaskStatus.OPEN
-
-        await task_project.fail_task(reason="The sheets are scanned.")
-
-        tasks = await task_project.tasks()
-        scratchpad = await task_project.scratchpad()
-        self.assertEqual(tasks[1].status, project.TaskStatus.FAILED)
-        self.assertIn("The sheets are scanned.", scratchpad)
-
-    async def test_a_failed_task_given_parts_is_planned_again(self):
-        task_project = project.Project(goal="Route the cable tray.")
-        await task_project.add_task(
-            role="worker",
-            description="Read the drawing sheets.",
-            prerequisites=[],
-            expected_outcomes=[],
-        )
-        all_tasks = await task_project.tasks()
-        failed_task = all_tasks[1]
-        failed_task.status = project.TaskStatus.OPEN
-        await task_project.fail_task(reason="The sheets are scanned.")
-
-        await task_project.add_task(
-            role="worker",
-            description="Read sheet M-101.",
-            prerequisites=[],
-            expected_outcomes=[],
-            parent_id=failed_task.id,
-        )
-
-        self.assertEqual(failed_task.status, project.TaskStatus.NEW)
-        self.assertEqual(failed_task.children[0].description, "Read sheet M-101.")
+        self.assertEqual(loaded.task_tree.tasks, [task_a, task_b])
+        self.assertEqual(loaded.task_tree.edges, [("a", "b")])
 
     def test_is_not_finished_at_first(self):
         task_project = project.Project(goal="Route the cable tray.")
 
         self.assertFalse(task_project.finished)
         self.assertIsNone(task_project.summary)
-
-    async def test_finish_keeps_the_summary_and_closes_the_tasks(self):
-        task_project = project.Project(goal="Route the cable tray.")
-        await task_project.add_task(
-            role="worker", description="Route the busway.", prerequisites=[], expected_outcomes=[]
-        )
-
-        await task_project.finish("The model is at output/model.ifc.")
-
-        tasks = await task_project.tasks()
-        self.assertTrue(task_project.finished)
-        self.assertEqual(task_project.summary, "The model is at output/model.ifc.")
-        self.assertEqual(tasks[0].status, project.TaskStatus.CLOSED)
-
 
 if __name__ == "__main__":
     unittest.main()

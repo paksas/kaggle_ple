@@ -233,6 +233,9 @@ class TaskTree:
     @classmethod
     def deserialize(cls, tree_text: str) -> 'TaskTree':
         """Makes the tree that serialize wrote."""
+        if not tree_text:
+            empty_tree = cls([])
+            return empty_tree
         tasks_text, *edge_texts = re.split(r"\n\n(?=edge: )", tree_text)
         # A task's text starts a line with its id; its description can hold empty lines.
         task_texts = re.split(r"\n\n(?=id: [^;]+; assignee: )", tasks_text)

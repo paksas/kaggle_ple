@@ -142,5 +142,16 @@ class TaskDiffTests(unittest.TestCase):
         self.assertEqual(task_tree.edges, [("x", "b")])
 
 
+class TaskTreeSerializeTests(unittest.TestCase):
+
+    def test_deserialize_makes_an_empty_tree_from_what_serialize_wrote_for_one(self):
+        empty_tree = tasks.TaskTree([])
+        tree_text = empty_tree.serialize()
+
+        loaded_tree = tasks.TaskTree.deserialize(tree_text)
+
+        self.assertEqual(loaded_tree.tasks, [])
+
+
 if __name__ == "__main__":
     unittest.main()
