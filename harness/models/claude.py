@@ -3,7 +3,7 @@
 Usage:
     claude = ClaudeModel()
     tools = [task_bash.bash, method_as_tool(project.add_task)]  # functions or bound methods
-    completion = await claude.complete(prompt="My instruction", tools=tools)
+    completion = await claude.complete(prompt="My instruction", tools=tools, log=log)
     print(completion.response)
     for tool_call in completion.tool_calls:
         result = await tool_call()
@@ -13,6 +13,7 @@ from collections.abc import Callable
 import dataclasses
 import functools
 import inspect
+import logging
 from typing import Any, Awaitable
 
 import anthropic
@@ -67,13 +68,14 @@ class ClaudeModel:
         self._max_output_tokens = max_output_tokens
         self._client = anthropic.AsyncAnthropic(max_retries=RETRIES, timeout=TIMEOUT_SEC)
 
-    async def complete(self, prompt: str, tools: list[Callable]) -> CompletionResponse:
+    async def complete(self, prompt: str, tools: list[Callable], log: logging.Logger) -> CompletionResponse:
         """
         Sends the prompt to the model once and returns what it answered. Calls no tool.
 
         Args:
             prompt: what the model is asked
             tools: what the model may ask to call; with none, it can only write
+            log: where the reason the model stopped and its output tokens are recorded
 
         Returns:
             The text the model wrote and the tool calls it asked for.
@@ -90,6 +92,7 @@ class ClaudeModel:
             descriptions = _tool_descriptions(tools)
             request["tools"] = descriptions
         reply = await self._client.messages.create(**request)
+        log.debug("the model stopped: %s, after %d output tokens", reply.stop_reason, reply.usage.output_tokens)
 
         response = "".join(block.text for block in reply.content if block.type == "text")
         calls = _tool_calls(reply, tools)

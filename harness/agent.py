@@ -35,7 +35,7 @@ class AgentExecutor:
 
         while timer.has_time_left():
             prompt = "\n\n".join(chat_history)
-            completion = await self._model.complete(prompt, agent_tools)
+            completion = await self._model.complete(prompt, agent_tools, log)
 
             if completion.tool_calls:
                 # tool calling mode - the "agent" is "working"
