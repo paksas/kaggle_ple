@@ -32,7 +32,8 @@ class Gantt(widgets.DataTable, can_focus=False):
         axis_seconds = max(spanned_seconds, 1.0)
         self.border_title = f"{axis_start:%H:%M:%S} to {axis_end:%H:%M:%S}"
 
-        lane_cells = 40
+        seconds_per_cell = 10
+        lane_cells = math.ceil(axis_seconds / seconds_per_cell)
         for agent in agents:
             lane = text.Text(" " * lane_cells)
             for task_log in agent.task_logs:
@@ -50,6 +51,6 @@ class Gantt(widgets.DataTable, can_focus=False):
                 lane.stylize(bar_style, begin_cell, end_cell)
 
             if agent.name in self.rows:
-                self.update_cell(agent.name, "timeline", lane)
+                self.update_cell(agent.name, "timeline", lane, update_width=True)
             else:
                 self.add_row(agent.name, lane, key=agent.name)
