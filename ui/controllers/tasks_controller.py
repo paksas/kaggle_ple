@@ -2,6 +2,7 @@ import asyncio
 import pathlib
 
 from harness import project
+from harness import tasks
 from ui import components
 from ui.controllers import agent_log_controller
 
@@ -58,7 +59,7 @@ class TasksController:
         tasks = await saved_project.tasks()
         self._tasks_tree.set_tasks(tasks)
 
-    def _set_task_selected(self, task: project.Task) -> None:
+    def _set_task_selected(self, task: tasks.Task) -> None:
         # The preview shows one thing: the selected agent's log would replace the task as it grows.
         self._agent_log.deselect_agent()
         title = f"task {task.id} for the {task.assignee}"

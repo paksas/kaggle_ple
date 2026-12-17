@@ -5,11 +5,11 @@ from textual import widgets
 from textual.widgets import tree
 
 from harness import logger
-from harness import project
+from harness import tasks
 from ui.components.logs_view import state
 
 
-OnTaskSelectedCb = Callable[[project.Task], None]
+OnTaskSelectedCb = Callable[[tasks.Task], None]
 OnGoalSelectedCb = Callable[[], None]
 
 # The columns start this far from the tree's left edge, however deep the tree indents a task.
@@ -18,8 +18,8 @@ COLUMNS = "{assignee:<10}{prerequisites:>15}{outcomes:>10}"
 
 
 class TasksTree(widgets.Tree[str]):
-    """The goal with the tasks it is broken down into, each under its parent and colored by its
-    status; the task the cursor is moved to is selected."""
+    """The goal with the tasks it is broken down into, each colored by its status; the task the
+    cursor is moved to is selected."""
 
     DEFAULT_CSS = """
     TasksTree { height: 25%; border: round $primary; border-title-color: $text; }
@@ -37,8 +37,8 @@ class TasksTree(widgets.Tree[str]):
         self.border_title = "tasks"
         self._on_task_selected_cb: OnTaskSelectedCb | None = None
         self._on_goal_selected_cb: OnGoalSelectedCb | None = None
-        self._tasks: dict[str, project.Task] = {}
-        self._task_nodes: dict[str, tree.TreeNode[str]] = {project.GOAL_ID: self.root}
+        self._tasks: dict[str, tasks.Task] = {}
+        self._task_nodes: dict[str, tree.TreeNode[str]] = {}
         # What the logs call the tasks that agents work on now.
         self._worked_on: list[str] = []
 
@@ -50,15 +50,14 @@ class TasksTree(widgets.Tree[str]):
         """The callback is called each time the goal is selected."""
         self._on_goal_selected_cb = callback
 
-    def set_tasks(self, tasks: list[project.Task]) -> None:
-        """Adds a node for each task that has none, under the node of its parent."""
+    def set_tasks(self, tasks: list[tasks.Task]) -> None:
+        """Adds a node for each task that has none, under the goal."""
         task_count = len(tasks)
         self.border_title = f"tasks: {task_count}"
         for task in tasks:
             if task.id not in self._task_nodes:
-                parent_node = self._task_nodes[task.parent_id]
-                parent_node.allow_expand = True
-                task_node = parent_node.add(task.id, data=task.id, expand=True, allow_expand=False)
+                self.root.allow_expand = True
+                task_node = self.root.add(task.id, data=task.id, expand=True, allow_expand=False)
                 self._task_nodes[task.id] = task_node
         self._tasks = {task.id: task for task in tasks}
         self._show_tasks()
@@ -71,10 +70,10 @@ class TasksTree(widgets.Tree[str]):
 
     def _show_tasks(self) -> None:
         status_colors = {
-            project.TaskStatus.NEW: "grey50",
-            project.TaskStatus.OPEN: "yellow",
-            project.TaskStatus.CLOSED: "green",
-            project.TaskStatus.FAILED: "red",
+            tasks.TaskStatus.NEW: "grey50",
+            tasks.TaskStatus.OPEN: "yellow",
+            tasks.TaskStatus.CLOSED: "green",
+            tasks.TaskStatus.FAILED: "red",
         }
         for task_id, task in self._tasks.items():
             status = task.status
@@ -82,8 +81,8 @@ class TasksTree(widgets.Tree[str]):
             # closed and that an agent has a log of is open. The logs know a task by the folder
             # the logger keeps its logs in.
             task_folder = logger.task_dir(task_id)
-            if status == project.TaskStatus.NEW and task_folder.name in self._worked_on:
-                status = project.TaskStatus.OPEN
+            if status == tasks.TaskStatus.NEW and task_folder.name in self._worked_on:
+                status = tasks.TaskStatus.OPEN
             status_color = status_colors[status]
             # A node has one line; all of the description is shown once the task is selected.
             first_line, _, _ = task.description.partition("\n")
@@ -94,9 +93,6 @@ class TasksTree(widgets.Tree[str]):
                 assignee=task.assignee, prerequisites=prerequisite_count, outcomes=outcome_count
             )
             task_node = self._task_nodes[task_id]
-            # The goal's row names the columns.
-            if task_node is self.root:
-                continue
             task_row = self._row(task_node, description, columns)
             task_node.set_label(task_row)
 
