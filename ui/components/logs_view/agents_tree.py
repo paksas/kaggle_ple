@@ -10,7 +10,7 @@ from ui.components.logs_view import state
 
 
 OnAgentSelectedCb = Callable[[str], None]
-OnTaskLogSelectedCb = Callable[[str, str], None]
+OnTaskLogSelectedCb = Callable[[str, str, datetime.datetime], None]
 SelectNode = Callable[[], None]
 
 
@@ -23,7 +23,7 @@ class AgentsTree(widgets.Tree[SelectNode]):
         self._on_agent_selected_cb: OnAgentSelectedCb | None = None
         self._on_task_log_selected_cb: OnTaskLogSelectedCb | None = None
         self._agent_nodes: dict[str, tree.TreeNode[SelectNode]] = {}
-        self._task_nodes: dict[tuple[str, str], tree.TreeNode[SelectNode]] = {}
+        self._task_nodes: dict[tuple[str, str, datetime.datetime], tree.TreeNode[SelectNode]] = {}
         self._last_highlighted_node: tree.TreeNode[SelectNode] | None = None
 
     def set_on_agent_selected(self, callback: OnAgentSelectedCb) -> None:
@@ -31,7 +31,8 @@ class AgentsTree(widgets.Tree[SelectNode]):
         self._on_agent_selected_cb = callback
 
     def set_on_task_log_selected(self, callback: OnTaskLogSelectedCb) -> None:
-        """The callback is given the name of the agent and the id of the task of each log selected."""
+        """The callback is given the agent's name, the task's id and when the agent took it, of each
+        log selected."""
         self._on_task_log_selected_cb = callback
 
     def set_agents(self, agents: list[state.AgentLog]) -> None:
@@ -66,12 +67,13 @@ class AgentsTree(widgets.Tree[SelectNode]):
                     (task_log.last_message, color),
                 )
 
-                # Agents can work on the same task, each with a log of its own.
-                task_key = (agent.name, task_log.task_id)
+                # Agents can work on the same task, each with a log of its own, and an agent can
+                # take a task again once a stopped run goes on.
+                task_key = (agent.name, task_log.task_id, task_log.started)
                 task_node = self._task_nodes.get(task_key)
                 if task_node is None:
                     select_task_log = functools.partial(
-                        self._select_task_log, agent.name, task_log.task_id
+                        self._select_task_log, agent.name, task_log.task_id, task_log.started
                     )
                     task_node = agent_node.add_leaf(label, data=select_task_log)
                     self._task_nodes[task_key] = task_node
@@ -107,6 +109,6 @@ class AgentsTree(widgets.Tree[SelectNode]):
         if self._on_agent_selected_cb is not None:
             self._on_agent_selected_cb(agent_name)
 
-    def _select_task_log(self, agent_name: str, task_id: str) -> None:
+    def _select_task_log(self, agent_name: str, task_id: str, started: datetime.datetime) -> None:
         if self._on_task_log_selected_cb is not None:
-            self._on_task_log_selected_cb(agent_name, task_id)
+            self._on_task_log_selected_cb(agent_name, task_id, started)

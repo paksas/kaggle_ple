@@ -30,8 +30,13 @@ async def main(args: argparse.Namespace) -> None:
     task_app.add_timer(logs_monitor, seconds=1)
 
     tasks_controller = controllers.TasksController(
-        ui_root.tasks_tree, ui_root.logs_view.agent_log, agent_log_controller
+        ui_root.tasks_tree,
+        ui_root.logs_view.agent_log,
+        ui_root.logs_view.prerequisites_table,
+        ui_root.logs_view.outcomes_table,
+        agent_log_controller,
     )
+    agent_log_controller.set_on_agent_selected(tasks_controller.hide_connectors)
     tasks_monitor = controllers.FolderChangeMonitor(
         on_changed=tasks_controller.start_showing_tasks
     )
@@ -44,6 +49,7 @@ async def main(args: argparse.Namespace) -> None:
         session_controller.add_on_log_folder_set(logs_monitor.set_folder)
         session_controller.add_on_log_folder_set(tasks_controller.set_log_folder)
         session_controller.add_on_log_folder_set(tasks_monitor.set_folder)
+        session_controller.add_on_run_changed(logs_controller.set_run_started)
         task_app.add_controller(session_controller)
         if args.resume:
             session_controller.resume_task(args.log_folder.name)

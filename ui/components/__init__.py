@@ -5,6 +5,8 @@ from ui.components.logs_view import AgentsTree
 from ui.components.logs_view import Gantt
 from ui.components.logs_view import LogsState
 from ui.components.logs_view import LogsView
+from ui.components.logs_view import ConnectorRow
+from ui.components.logs_view import ConnectorsTable
 from ui.components.logs_view import TaskLog
 from ui.components.session_ui import SessionUI
 from ui.components.splitter import Splitter

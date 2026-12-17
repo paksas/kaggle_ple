@@ -27,6 +27,11 @@ class ProcessRunner:
         """Interrupts the process the way Ctrl-C in its terminal would, unless it has ended."""
         self._process.send_signal(signal.SIGINT)
 
+    def is_running(self) -> bool:
+        """Whether the process has not ended yet."""
+        exit_code = self._process.poll()
+        return exit_code is None
+
     def wait(self) -> None:
         """Returns once the process has ended."""
         self._process.wait()

@@ -1,3 +1,4 @@
+import datetime
 import pathlib
 import sys
 from typing import Callable
@@ -9,6 +10,7 @@ from ui import tools
 
 
 OnLogFolderSetCb = Callable[[pathlib.Path], None]
+OnRunChangedCb = Callable[[datetime.datetime | None], None]
 
 
 def _read_env_file(env_file: pathlib.Path) -> dict[str, str]:
@@ -32,6 +34,10 @@ class SessionController(app_core.Controller):
         self._session_ui = session_ui
         self._repository = repository
         self._on_log_folder_set_cbs: list[OnLogFolderSetCb] = []
+        self._on_run_changed_cbs: list[OnRunChangedCb] = []
+        # When the harness started, while it runs.
+        self._run_started: datetime.datetime | None = None
+        self._harness: tools.ProcessRunner | None = None
         # The harness, then the kit's runner, once a task is picked.
         self._processes: list[tools.ProcessRunner] = []
 
@@ -47,6 +53,10 @@ class SessionController(app_core.Controller):
 
     def add_on_log_folder_set(self, callback: OnLogFolderSetCb) -> None:
         self._on_log_folder_set_cbs.append(callback)
+
+    def add_on_run_changed(self, callback: OnRunChangedCb) -> None:
+        """The callback is given when the harness started once it starts, and None once it ends."""
+        self._on_run_changed_cbs.append(callback)
 
     def resume_task(self, task_id: str) -> None:
         """Runs the dev task again, going on with its interrupted run in the log folder of its name."""
@@ -72,6 +82,8 @@ class SessionController(app_core.Controller):
         # The harness takes the model's key from its environment; the runner reads the file itself.
         env_file = self._repository / "local.env"
         env_file_variables = _read_env_file(env_file)
+        # Taken before the harness starts, so all it logs comes after it.
+        self._run_started = datetime.datetime.now()
         harness = tools.ProcessRunner(
             command=serve_command,
             # The harness writes its logs to runs/ under the folder it works in.
@@ -104,9 +116,18 @@ class SessionController(app_core.Controller):
             own_environment={"DOCKER_DEFAULT_PLATFORM": "linux/amd64"},
         )
         self._processes = [harness, runner]
+        self._harness = harness
+        for on_run_changed_cb in self._on_run_changed_cbs:
+            on_run_changed_cb(self._run_started)
 
     def tick(self) -> None:
-        """The harness and the runner run by themselves."""
+        """Tells once the harness it runs has ended."""
+        if self._harness is None or self._harness.is_running():
+            return
+        self._harness = None
+        self._run_started = None
+        for on_run_changed_cb in self._on_run_changed_cbs:
+            on_run_changed_cb(None)
 
     def stop(self) -> None:
         # The runner first, and once each: a second interrupt makes the kit's runner skip removing

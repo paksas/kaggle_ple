@@ -10,6 +10,7 @@ from ui.components.logs_view import state
 
 
 OnTaskSelectedCb = Callable[[tasks.Task], None]
+OnStageSelectedCb = Callable[[int], None]
 OnGoalSelectedCb = Callable[[], None]
 
 # The columns start this far from the tree's left edge, however deep the tree indents a task.
@@ -18,7 +19,7 @@ COLUMNS = "{assignee:<10}{prerequisites:>15}{outcomes:>10}"
 
 
 class TasksTree(widgets.Tree[str]):
-    """The goal with the tasks it is broken down into, each colored by its status; the task the
+    """The goal with its tasks in stages, each task colored by its status; the stage or task the
     cursor is moved to is selected."""
 
     DEFAULT_CSS = """
@@ -36,8 +37,12 @@ class TasksTree(widgets.Tree[str]):
         self.root.set_label(goal_row)
         self.border_title = "tasks"
         self._on_task_selected_cb: OnTaskSelectedCb | None = None
+        self._on_stage_selected_cb: OnStageSelectedCb | None = None
         self._on_goal_selected_cb: OnGoalSelectedCb | None = None
         self._tasks: dict[str, tasks.Task] = {}
+        # The ids of each stage's tasks the nodes were made for.
+        self._stage_ids: list[list[str]] = []
+        self._stage_nodes: list[tree.TreeNode[str]] = []
         self._task_nodes: dict[str, tree.TreeNode[str]] = {}
         # What the logs call the tasks that agents work on now.
         self._worked_on: list[str] = []
@@ -46,21 +51,42 @@ class TasksTree(widgets.Tree[str]):
         """The callback is given each task selected."""
         self._on_task_selected_cb = callback
 
+    def set_on_stage_selected(self, callback: OnStageSelectedCb) -> None:
+        """The callback is given the index of each stage selected."""
+        self._on_stage_selected_cb = callback
+
     def set_on_goal_selected(self, callback: OnGoalSelectedCb) -> None:
         """The callback is called each time the goal is selected."""
         self._on_goal_selected_cb = callback
 
-    def set_tasks(self, tasks: list[tasks.Task]) -> None:
-        """Adds a node for each task that has none, under the goal."""
-        task_count = len(tasks)
+    def set_stages(self, stages: list[list[tasks.Task]]) -> None:
+        """Shows each stage with its tasks; the nodes are made again only when a task changed stage."""
+        stage_ids = [[task.id for task in stage] for stage in stages]
+        if stage_ids != self._stage_ids:
+            self._make_nodes(stages)
+            self._stage_ids = stage_ids
+        all_tasks = [task for stage in stages for task in stage]
+        task_count = len(all_tasks)
         self.border_title = f"tasks: {task_count}"
-        for task in tasks:
-            if task.id not in self._task_nodes:
-                self.root.allow_expand = True
-                task_node = self.root.add(task.id, data=task.id, expand=True, allow_expand=False)
-                self._task_nodes[task.id] = task_node
-        self._tasks = {task.id: task for task in tasks}
+        self._tasks = {task.id: task for task in all_tasks}
         self._show_tasks()
+
+    def _make_nodes(self, stages: list[list[tasks.Task]]) -> None:
+        self.root.remove_children()
+        self._stage_nodes = []
+        self._task_nodes = {}
+        self.root.allow_expand = bool(stages)
+        for stage_index, stage in enumerate(stages):
+            stage_number = stage_index + 1
+            stage_node = self.root.add(f"stage {stage_number}", expand=True)
+            self._stage_nodes.append(stage_node)
+            stage_name = text.Text(f"stage {stage_number}")
+            no_columns = COLUMNS.format(assignee="", prerequisites="", outcomes="")
+            stage_row = self._row(stage_node, stage_name, no_columns)
+            stage_node.set_label(stage_row)
+            for task in stage:
+                task_node = stage_node.add(task.id, data=task.id, allow_expand=False)
+                self._task_nodes[task.id] = task_node
 
     def set_agents(self, agents: list[state.AgentLog]) -> None:
         """Marks the tasks the agents have worked on."""
@@ -123,8 +149,15 @@ class TasksTree(widgets.Tree[str]):
     def _select_node(self, node: tree.TreeNode[str] | None) -> None:
         if node is self.root:
             self._select_goal()
+        elif node in self._stage_nodes:
+            stage_index = self._stage_nodes.index(node)
+            self._select_stage(stage_index)
         elif node is not None:
             self._select_task(node.data)
+
+    def _select_stage(self, stage_index: int) -> None:
+        if self._on_stage_selected_cb is not None:
+            self._on_stage_selected_cb(stage_index)
 
     def _select_goal(self) -> None:
         if self._on_goal_selected_cb is not None:
