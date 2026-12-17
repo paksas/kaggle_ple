@@ -18,6 +18,11 @@ The goal:
 Your task:
 {task}"""
 
+# What the turn's log holds for each tool call of the model.
+TOOL_TRACE = """\
+You called {call}, and it returned:
+{result}"""
+
 
 class AgentExecutor:
     """Runs the agentic loop: the model works on a task with the tools it is given."""
@@ -63,8 +68,8 @@ class AgentExecutor:
                     # The prompt takes text only, and a tool such as add_task returns None.
                     result_text = str(tool_result)
                     log.debug("the tool returned:\n%s", result_text)
-                    chat_history.append(formatted_tool_call)
-                    chat_history.append(result_text)
+                    tool_trace = TOOL_TRACE.format(call=formatted_tool_call, result=result_text)
+                    chat_history.append(tool_trace)
             else:
                 # no tool calls - that's the sign the "agent" stopped "working" and is ready to "respond"
                 proj.serialize("project")
