@@ -1,5 +1,6 @@
+import asyncio
 import contextlib
-from typing import Generator
+from typing import Awaitable, Callable, Generator
 
 from eval import taskbridge
 from harness import agent
@@ -37,20 +38,14 @@ class TaskManager:
     @contextlib.contextmanager
     def get_next_task(self, owner_id: str) -> Generator[TaskOperator, None, None]:
         all_tasks: list[tasks.Task] = self._task_project.task_tree.tasks
-        closed_tasks: list[tasks.Task] = [task for task in all_tasks if task.status == tasks.TaskStatus.CLOSED]
-
-        def is_produced(prerequisite: str) -> bool:
-            return any(
-                tasks.match_outcome_prerequisite(outcome, prerequisite)
-                for closed_task in closed_tasks
-                for outcome in closed_task.expected_outcomes
-            )
+        edges: list[tuple[str, str]] = self._task_project.task_tree.edges
 
         def is_ready(task: tasks.Task) -> bool:
+            tasks_before: list[tasks.Task] = [other for other in all_tasks if (other.id, task.id) in edges]
             return (
                 task.assignee == owner_id
                 and task.status == tasks.TaskStatus.NEW
-                and all(is_produced(prerequisite) for prerequisite in task.prerequisites)
+                and all(task_before.status == tasks.TaskStatus.CLOSED for task_before in tasks_before)
             )
 
         ready_tasks: list[tasks.Task] = [task for task in all_tasks if is_ready(task)]
@@ -68,17 +63,6 @@ class TaskManager:
         except Exception as ex:
             operator.fail(str(ex))
 
-    def update_plan(self, plan_diffs: list[tasks.TaskDiff]) -> None:
-        for diff in plan_diffs:
-            diff.apply(self._task_project.task_tree)
-        
-        errors = self._task_project.task_tree.check()
-        # TODO: at this point we would have to return the errors back to planner,
-        # creating a sub-loop inside the top-level harness loop.
-        # So it's better to pass the project tree to the planner behavior, 
-        # have it produce results, attempt to aplly them to the tree, and then feed
-        # any errors back to the agent
-
 
 async def harness_loop(
         session: taskbridge.Session,
@@ -95,6 +79,8 @@ async def harness_loop(
         tools.async_method_as_tool(filesystem_writer.write_file),
     ]
 
+    check_tools: list[Callable[..., Awaitable[str | None]]] = [filesystem_reader.is_file]
+
     timer = session_timer.Timer(session=session, final_summary_seconds=20)
 
     executor_pool = agent.ExecutorPool(model=model, size=1)
@@ -105,22 +91,19 @@ async def harness_loop(
     log_manager = logger.LogManager()
     planner_log = log_manager.new_logger(log_name="planner")
     worker_log = log_manager.new_logger(log_name="worker")
-    validator_log = log_manager.new_logger(log_name="validator")
     log_manager.set_iteration_index(task_project.iteration_index)
 
     while timer.has_time_left():
         task_project.iteration_index += 1
         log_manager.set_iteration_index(task_project.iteration_index)
 
-        planner_result = await agents.plan_work(executor, task_project, timer, planner_log)
+        planner_result = await agents.plan_work(executor, task_project, check_tools, timer, planner_log)
         if planner_result.error:
             return planner_result.error
         elif planner_result.summary:
             await task_project.finish(planner_result.summary)
             task_project.serialize("project")
             return planner_result.summary
-        else:
-            task_mgr.update_plan(planner_result.plan_diffs)
         task_project.serialize("project")
 
         with task_mgr.get_next_task("worker") as task_operator:
@@ -130,9 +113,10 @@ async def harness_loop(
             if worker_result.error:
                 task_operator.fail(worker_result.error)
             else:
-                validator_result = await agents.check_work(executor, task_operator.task, worker_result.report, task_project, task_tools, timer, validator_log)
-                if validator_result.error:
-                    task_operator.fail(validator_result.error)
+                errors = await asyncio.gather(*[o() for o in task_operator.task.expected_outcomes])
+                errors_text = "\n".join([e for e in errors if e])
+                if errors_text:
+                    task_operator.fail(errors_text)
         task_project.serialize("project")
 
     raise TimeoutError("Run out of time")

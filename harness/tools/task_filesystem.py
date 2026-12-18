@@ -17,6 +17,16 @@ class ReadTaskFilesystem:
         text = data.decode("utf-8", "replace")
         return text
 
+    async def is_file(self, path: str) -> str | None:
+        """Check that the path is a file in the task container; returns the error if it is not.
+
+        Args:
+            path: the file to check
+        """
+        result = await self._session.read_result(path)
+        error = result.get("error")
+        return error
+
 
 class WriteTaskFilesystem:
 

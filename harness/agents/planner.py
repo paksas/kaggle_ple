@@ -1,12 +1,18 @@
-import copy
 import dataclasses
+import inspect
 import logging
-import uuid
+from typing import Awaitable, Callable
 
 from harness import agent
 from harness import project
 from harness import session_timer
 from harness import tasks
+from harness import tools
+
+# Stands in the reply between the description of the new task and the calls that check it.
+_CHECKS = "CHECKS:"
+
+_MAX_FAILED_ATTEMPTS = 5
 
 _NEW_NODE = """\
 The goal:
@@ -22,7 +28,23 @@ Why it failed:
 {failure}
 
 What one thing has to be done in between, so that it can succeed? Reply with the \
-description of that task and nothing else."""
+description of that task, naming each file it has to make, then with the calls that check it once \
+it is done, one on each line:
+
+what to do
+CHECKS:
+is_file(path='/folder/file.csv')
+
+These can be called:
+{checks}"""
+
+# Added to why the task failed.
+_REFUSED = """
+
+This was then planned to be done in between:
+{reply}
+
+That plan was refused: {errors}"""
 
 _SUMMARY = """\
 The goal:
@@ -36,31 +58,53 @@ Reply with the final message: each deliverable, where it is, and the key results
 
 @dataclasses.dataclass(frozen=True)
 class PlannerResult:
-    plan_diffs: list[tasks.TaskDiff] = dataclasses.field(default_factory=list)
     summary: str = ""
     error: str = ""
 
 
-def _check_insertion(before: tasks.TaskTree, after: tasks.TaskTree, new_id: str, failed_id: str) -> list[str]:
-    errors = after.check()
+def _insert_task(
+    tree: tasks.TaskTree,
+    tasks_before: list[tasks.Task],
+    failed_task: tasks.Task,
+    reply: str,
+    check_tools: list[Callable[..., Awaitable[str | None]]],
+) -> list[str]:
+    """Puts the task in the reply before the failed one; returns what is wrong with it, and then the tree is as it was."""
+    description, _, calls_text = reply.partition(_CHECKS)
+    try:
+        outcomes = [tools.str_to_tool_call(line, check_tools) for line in calls_text.strip().splitlines()]
+    except (KeyError, SyntaxError, TypeError, ValueError) as error:
+        return [f"a check cannot be called: {error!r}"]
+    if not outcomes:
+        return ["nothing checks the new task"]
 
-    other_tasks_before = [task for task in before.tasks if task.id != failed_id]
-    other_tasks_after = [task for task in after.tasks if task.id not in (new_id, failed_id)]
-    other_edges_before = {(start, end) for start, end in before.edges if end != failed_id}
-    other_edges_after = {(start, end) for start, end in after.edges if new_id not in (start, end)}
-    if other_tasks_before != other_tasks_after or other_edges_before != other_edges_after:
-        errors.append("the rest of the tree changed")
+    # The new task needs what the failed one needed, and the failed one now needs the new task.
+    new_task = tasks.Task(
+        description=description.strip(),
+        assignee=failed_task.assignee,
+        prerequisites=failed_task.prerequisites,
+        expected_outcomes=outcomes,
+    )
+    failed_task.prerequisites = outcomes
+    tree.add_node(new_task)
+    for task_before in tasks_before:
+        tree.disconnect_nodes(task_before, failed_task)
+        tree.connect_nodes(task_before, new_task)
+    tree.connect_nodes(new_task, failed_task)
 
-    starts_before = {start for start, end in before.edges if end == failed_id}
-    starts_after = {start for start, end in after.edges if end == new_id}
-    if starts_before != starts_after or (new_id, failed_id) not in after.edges:
-        errors.append("the new task is not between the failed task and the tasks before it")
+    errors = tree.check()
+    if errors:
+        tree.del_node(new_task.id)
+        failed_task.prerequisites = new_task.prerequisites
+        for task_before in tasks_before:
+            tree.connect_nodes(task_before, failed_task)
     return errors
 
 
 async def plan_work(
     executor: agent.AgentExecutor,
     task_project: project.Project,
+    check_tools: list[Callable[..., Awaitable[str | None]]],
     timer: session_timer.Timer,
     log: logging.Logger,
 ) -> PlannerResult:
@@ -72,35 +116,29 @@ async def plan_work(
         summary = await executor.step(instruction=instruction, agent_tools=[], timer=timer, log=log)
         return PlannerResult(summary=summary)
 
-    plan_diffs: list[tasks.TaskDiff] = []
-    failed_tasks = [task for task in tree.tasks if task.status == tasks.TaskStatus.FAILED]
-    for failed_task in failed_tasks:
-        tasks_before = tree.find_matching_outcomes(failed_task)
+    checks = "\n".join(f"{tool.__name__}{inspect.signature(tool)}" for tool in check_tools)
+    failed_attempts = 0
+    while failed_tasks := [task for task in tree.tasks if task.status == tasks.TaskStatus.FAILED]:
+        failed_task = failed_tasks[0]
+        tasks_before = [task for task in tree.tasks if (task.id, failed_task.id) in tree.edges]
         done = "\n\n".join(task.description for task in tasks_before) or "nothing yet"
         instruction = _NEW_NODE.format(
-            goal=task_project.goal, done=done, failed=failed_task.description, failure=failed_task.error
+            goal=task_project.goal,
+            done=done,
+            failed=failed_task.description,
+            failure=failed_task.error,
+            checks=checks,
         )
-        description = await executor.step(instruction=instruction, agent_tools=[], timer=timer, log=log)
 
-        new_uuid = uuid.uuid4()
-        new_task = tasks.Task(
-            id=f"{new_uuid}",
-            description=description,
-            assignee=failed_task.assignee,
-            prerequisites=failed_task.prerequisites,
-            expected_outcomes=[description],
-        )
-        retried_task = dataclasses.replace(
-            failed_task, prerequisites=[description], status=tasks.TaskStatus.NEW, error=""
-        )
-        insertion = [tasks.AddTaskDiff(new_task), tasks.ChangeTaskDiff(retried_task)]
-
-        new_tree = copy.deepcopy(tree)
-        for diff in insertion:
-            diff.apply(new_tree)
-        errors = _check_insertion(tree, new_tree, new_task.id, failed_task.id)
+        reply = await executor.step(instruction=instruction, agent_tools=[], timer=timer, log=log)
+        errors = _insert_task(tree, tasks_before, failed_task, reply, check_tools)
         if errors:
-            return PlannerResult(error=f"The new task '{description}' does not fit the plan: {errors}")
-        plan_diffs.extend(insertion)
-        tree = new_tree
-    return PlannerResult(plan_diffs=plan_diffs)
+            failed_task.error += _REFUSED.format(reply=reply, errors=errors)
+            failed_attempts += 1
+            if failed_attempts == _MAX_FAILED_ATTEMPTS:
+                return PlannerResult(error=f"Error: {failed_attempts} plans in a row were refused, the last one: {errors}")
+        else:
+            failed_task.status = tasks.TaskStatus.NEW
+            failed_task.error = ""
+
+    return PlannerResult()

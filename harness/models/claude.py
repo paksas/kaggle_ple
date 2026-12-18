@@ -28,6 +28,9 @@ JSON_SCHEMAS = {
     list[str]: {"type": "array", "items": {"type": "string"}},
 }
 
+# A tool with its arguments filled in.
+ToolCall = functools.partial[Awaitable[str | None]]
+
 
 @dataclasses.dataclass(frozen=True)
 class Usage:
@@ -42,7 +45,7 @@ class CompletionResponse:
     """What the model answered to one prompt."""
 
     response: str  # the text the model wrote
-    tool_calls: list[functools.partial[Awaitable[str]]]  # each one is a tool with the model's arguments filled in
+    tool_calls: list[ToolCall]  # each one is a tool with the model's arguments filled in
     usage: Usage
     thinking: str = ""  # the summary of what the model thought before it answered; adaptive thinking can skip it
 
@@ -132,12 +135,12 @@ def _tool_descriptions(tools: list[Callable]) -> list[dict]:
 
 def _tool_calls(
     reply: anthropic.types.Message, tools: list[Callable]
-) -> list[functools.partial[Awaitable[str]]]:
+) -> list[ToolCall]:
     """Converts model's response into tool calls"""
     tools_by_name = {}
     for tool in tools:
         tools_by_name[tool.__name__] = tool
-    calls: list[functools.partial[Awaitable[str]]] = []
+    calls: list[ToolCall] = []
     for block in reply.content:
         if block.type != "tool_use":
             continue

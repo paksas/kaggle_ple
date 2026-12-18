@@ -11,17 +11,15 @@ class HarnessLoopTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         plan_work_patch = patch.object(harness.agents, "plan_work", new_callable=AsyncMock)
         do_work_patch = patch.object(harness.agents, "do_work", new_callable=AsyncMock)
-        check_work_patch = patch.object(harness.agents, "check_work", new_callable=AsyncMock)
         self._plan_work = plan_work_patch.start()
         self._do_work = do_work_patch.start()
-        self._check_work = check_work_patch.start()
 
     def tearDown(self):
         patch.stopall()
 
     async def test_loop_returns_the_planners_summary(self):
         task_project = project.Project(goal="route the tray")
-        self._plan_work.return_value = MagicMock(error="", summary="the tray is routed", plan_diffs=[])
+        self._plan_work.return_value = MagicMock(error="", summary="the tray is routed")
         session = MagicMock()
         session.time_left.return_value = None
 
@@ -29,57 +27,47 @@ class HarnessLoopTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(loop_result, "the tray is routed")
 
-    async def test_every_worker_task_is_given_to_the_validator(self):
+    async def test_a_task_is_closed_when_its_outcome_holds(self):
+        outcome = AsyncMock(return_value=None)
         task_project = project.Project(goal="route the tray")
-        task_a = tasks.Task(
-            id="a", description="read", assignee="worker",
-            prerequisites=[], expected_outcomes=["circuits"],
-        )
-        task_b = tasks.Task(
-            id="b", description="route", assignee="worker",
-            prerequisites=["circuits"], expected_outcomes=["route"],
-        )
-        add_a = tasks.AddTaskDiff(task_a)
-        add_b = tasks.AddTaskDiff(task_b)
+        route = tasks.Task("route", "worker", [], [outcome], id="route")
+        task_project.task_tree.add_node(route)
         self._plan_work.side_effect = [
-            MagicMock(error="", summary="", plan_diffs=[add_a, add_b]),
-            MagicMock(error="", summary="", plan_diffs=[]),
-            MagicMock(error="", summary="the tray is routed", plan_diffs=[]),
+            MagicMock(error="", summary=""),
+            MagicMock(error="", summary="the tray is routed"),
         ]
         self._do_work.return_value = MagicMock(error="")
-        self._check_work.return_value = MagicMock(error="")
         session = MagicMock()
         session.time_left.return_value = None
 
         await harness.harness_loop(session, task_project, MagicMock())
 
-        validated_tasks = [check_call.args[1] for check_call in self._check_work.await_args_list]
-        self.assertEqual(validated_tasks, [task_a, task_b])
+        outcome.assert_awaited_once_with()
+        self.assertEqual(route.status, tasks.TaskStatus.CLOSED)
 
-    async def test_validator_does_not_check_a_task_the_worker_failed(self):
+    async def test_a_task_is_failed_with_every_error_its_outcomes_return(self):
+        route_outcome = AsyncMock(return_value="no route.csv")
+        sizes_outcome = AsyncMock(return_value="no sizes.csv")
         task_project = project.Project(goal="route the tray")
-        task_a = tasks.Task(
-            id="a", description="read", assignee="worker",
-            prerequisites=[], expected_outcomes=["circuits"],
-        )
-        add_a = tasks.AddTaskDiff(task_a)
+        route = tasks.Task("route", "worker", [], [route_outcome, sizes_outcome], id="route")
+        task_project.task_tree.add_node(route)
         self._plan_work.side_effect = [
-            MagicMock(error="", summary="", plan_diffs=[add_a]),
-            MagicMock(error="", summary="the tray is routed", plan_diffs=[]),
+            MagicMock(error="", summary=""),
+            MagicMock(error="", summary="the tray is routed"),
         ]
-        self._do_work.return_value = MagicMock(error="FAILED: the sheets are scanned")
+        self._do_work.return_value = MagicMock(error="")
         session = MagicMock()
         session.time_left.return_value = None
 
         await harness.harness_loop(session, task_project, MagicMock())
 
-        self._check_work.assert_not_awaited()
-        self.assertEqual(task_a.status, tasks.TaskStatus.FAILED)
+        self.assertEqual(route.status, tasks.TaskStatus.FAILED)
+        self.assertEqual(route.error, "no route.csv\nno sizes.csv")
 
 
 class TaskManagerTests(unittest.TestCase):
 
-    def test_get_next_task_lends_the_task_whose_prerequisites_are_produced_and_closes_it(self):
+    def test_get_next_task_lends_the_task_after_the_closed_one_and_closes_it(self):
         task_project = project.Project(goal="route the tray")
         task_a = tasks.Task(
             id="a", description="read", assignee="worker",
@@ -96,6 +84,8 @@ class TaskManagerTests(unittest.TestCase):
         task_project.task_tree.add_node(task_a)
         task_project.task_tree.add_node(task_c)
         task_project.task_tree.add_node(task_b)
+        task_project.task_tree.connect_nodes(task_a, task_b)
+        task_project.task_tree.connect_nodes(task_b, task_c)
         task_mgr = harness.TaskManager(task_project)
 
         with task_mgr.get_next_task("worker") as task_operator:
@@ -121,11 +111,17 @@ class TaskManagerTests(unittest.TestCase):
 
     def test_get_next_task_raises_when_no_task_is_ready(self):
         task_project = project.Project(goal="route the tray")
+        task_a = tasks.Task(
+            id="a", description="read", assignee="worker",
+            prerequisites=[], expected_outcomes=["circuits"], status=tasks.TaskStatus.FAILED,
+        )
         task_b = tasks.Task(
             id="b", description="size", assignee="worker",
             prerequisites=["circuits"], expected_outcomes=["sizes"],
         )
+        task_project.task_tree.add_node(task_a)
         task_project.task_tree.add_node(task_b)
+        task_project.task_tree.connect_nodes(task_a, task_b)
         task_mgr = harness.TaskManager(task_project)
 
         with self.assertRaises(LookupError):

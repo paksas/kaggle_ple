@@ -1,7 +1,9 @@
+import functools
 import os
 import pathlib
 import tempfile
 import unittest
+from unittest.mock import AsyncMock
 
 from harness import logger
 from harness import project
@@ -87,24 +89,29 @@ class ProjectTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(task_project.files, {})
 
     def test_deserialize_restores_the_task_tree_serialize_saved(self):
+        read_file = AsyncMock()
+        read_file.__name__ = "read_file"
+        circuits = functools.partial(read_file, path="circuits.csv")
+        route = functools.partial(read_file, path="route.csv")
         task_project = project.Project(goal="Route the cable tray.")
         task_a = tasks.Task(
             id="a", description="read", assignee="worker",
-            prerequisites=[], expected_outcomes=["circuits"],
+            prerequisites=[], expected_outcomes=[circuits],
         )
         task_b = tasks.Task(
             id="b", description="route", assignee="worker",
-            prerequisites=["circuits"], expected_outcomes=["route"],
+            prerequisites=[circuits], expected_outcomes=[route],
         )
-        add_a = tasks.AddTaskDiff(task_a)
-        add_b = tasks.AddTaskDiff(task_b)
-        add_a.apply(task_project.task_tree)
-        add_b.apply(task_project.task_tree)
+        task_project.task_tree.add_node(task_a)
+        task_project.task_tree.add_node(task_b)
+        task_project.task_tree.connect_nodes(task_a, task_b)
         task_project.serialize("project")
 
         loaded = project.Project.deserialize("project")
 
-        self.assertEqual(loaded.task_tree.tasks, [task_a, task_b])
+        loaded_a, loaded_b = loaded.task_tree.tasks
+        self.assertEqual(loaded_a.expected_outcomes, ["read_file(path='circuits.csv')"])
+        self.assertEqual(loaded_b.prerequisites, loaded_a.expected_outcomes)
         self.assertEqual(loaded.task_tree.edges, [("a", "b")])
 
     def test_is_not_finished_at_first(self):

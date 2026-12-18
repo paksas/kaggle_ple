@@ -1,9 +1,12 @@
-import abc
 import ast
 import collections
 import dataclasses
 import enum
 import re
+import uuid
+
+from harness import tools
+from harness.models import ToolCall
 
 
 class TaskStatus(enum.Enum):
@@ -16,11 +19,11 @@ class TaskStatus(enum.Enum):
 
 @dataclasses.dataclass
 class Task:
-    id: str
+    id: str = dataclasses.field(default_factory=lambda: f"{uuid.uuid4()}", kw_only=True)
     description: str
     assignee: str
-    prerequisites: list[str]
-    expected_outcomes: list[str]
+    prerequisites: list[ToolCall]
+    expected_outcomes: list[ToolCall]
     status: TaskStatus = TaskStatus.NEW
     error: str = ""
 
@@ -38,10 +41,13 @@ class Task:
 
     def serialize(self) -> str:
         """This task's text."""
+        prerequisites = [tools.tool_call_to_str(call) for call in self.prerequisites]
+        expected_outcomes = [tools.tool_call_to_str(call) for call in self.expected_outcomes]
         task_text = (
             f"id: {self.id}; assignee: {self.assignee}; "
             f"status: {self.status.value}; description: {self.description}"
-            f"; prerequisites: {self.prerequisites}; expected_outcomes: {self.expected_outcomes}"
+            f"; prerequisites: {prerequisites}; expected_outcomes: {expected_outcomes}"
+            f"; error: {self.error!r}"
         )
         return task_text
 
@@ -51,14 +57,16 @@ class Task:
         task_format = (
             r"id: ([^;]+); assignee: ([^;]+); status: ([^;]+); description: (.*)"
             r"; prerequisites: (\[.*\]); expected_outcomes: (\[.*\])"
+            r"(?:; error: (.*))?"
         )
         fields = re.fullmatch(task_format, task_text, flags=re.DOTALL)
         if fields is None:
             raise ValueError(f"this is not a task that serialize wrote: {task_text}")
-        task_id, assignee, status_text, description, prerequisites_text, outcomes_text = fields.groups()
+        task_id, assignee, status_text, description, prerequisites_text, outcomes_text, error_text = fields.groups(default="''")
         # serialize writes the lists as Python writes them.
         prerequisites = ast.literal_eval(prerequisites_text)
         expected_outcomes = ast.literal_eval(outcomes_text)
+        error = ast.literal_eval(error_text)
         status = TaskStatus(status_text)
         task = cls(
             id=task_id,
@@ -67,11 +75,12 @@ class Task:
             prerequisites=prerequisites,
             expected_outcomes=expected_outcomes,
             status=status,
+            error=error,
         )
         return task
 
 
-def match_outcome_prerequisite(outcome: str, prereq: str) -> bool:
+def match_outcome_prerequisite(outcome: ToolCall, prereq: ToolCall) -> bool:
     # TODO: maybe we need somethign more sophisticated
     return outcome == prereq
 
@@ -133,6 +142,9 @@ class TaskTree:
 
         self._edges[source.id].append(target.id)
 
+    def disconnect_nodes(self, source: Task, target: Task) -> None:
+        self._edges[source.id].remove(target.id)
+
     def find_matching_outcomes(self, task_with_prerequisites: Task) -> list[Task]:
         unique_task_ids: set[str] = set()
         for prereq in task_with_prerequisites.prerequisites:
@@ -165,8 +177,8 @@ class TaskTree:
     def check(self) -> list[str]:
         errors: list[str] = []
 
-        produced_edges: set[str] = {edge for task in self._tasks for edge in task.expected_outcomes}
-        needed_edges: set[str] = {edge for task in self._tasks for edge in task.prerequisites}
+        produced_edges: set[ToolCall] = {edge for task in self._tasks for edge in task.expected_outcomes}
+        needed_edges: set[ToolCall] = {edge for task in self._tasks for edge in task.prerequisites}
 
         for task in self._tasks:
             for edge in task.prerequisites:
@@ -250,56 +262,3 @@ class TaskTree:
             end_node = task_tree._task_id_to_task[end_node_id]
             task_tree.connect_nodes(start_node, end_node)
         return task_tree
-
-
-
-def _connect_with_matching_tasks(tree: TaskTree, task: Task) -> None:
-    producer_tasks = tree.find_matching_outcomes(task)
-    for producer_task in producer_tasks:
-        tree.connect_nodes(producer_task, task)
-
-    consumer_tasks = tree.find_matching_prerequisites(task)
-    for consumer_task in consumer_tasks:
-        tree.connect_nodes(task, consumer_task)
-
-
-class TaskDiff(abc.ABC):
-
-    @abc.abstractmethod
-    def apply(self, tree: TaskTree) -> None:
-        pass
-
-
-class AddTaskDiff(TaskDiff):
-
-    def __init__(self, task_to_add: Task) -> None:
-        self._task_to_add = task_to_add
-
-    def apply(self, tree: TaskTree) -> None:
-        tree.add_node(self._task_to_add)
-        _connect_with_matching_tasks(tree, self._task_to_add)
-
-
-class DelTaskDiff(TaskDiff):
-
-    def __init__(self, task_id_to_remove: str) -> None:
-        self._task_id_to_remove = task_id_to_remove
-
-    def apply(self, tree: TaskTree) -> None:
-        tree.del_node(self._task_id_to_remove)
-        
-
-class ChangeTaskDiff(TaskDiff):
-
-    def __init__(self, changed_task: Task) -> None:
-        # the id has to match the ID of one of the existing tasks
-        self._changed_task = changed_task
-
-    def apply(self, tree: TaskTree) -> None:
-        existing_task = tree.find_by_id(self._changed_task.id)
-        if existing_task is None:
-            raise KeyError(f"Task id={self._changed_task.id} doesn't exist")
-
-        tree.disconnect_node(existing_task.id)
-        existing_task.copy_from(self._changed_task)
-        _connect_with_matching_tasks(tree, existing_task)
