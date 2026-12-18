@@ -6,78 +6,53 @@ from harness import tasks
 from harness.agents import planner
 
 
-class PlanEditorTests(unittest.IsolatedAsyncioTestCase):
-
-    async def test_add_task_gives_a_diff_that_adds_the_task_to_the_project_tree(self):
-        task_tree = tasks.TaskTree([])
-        plan_editor = planner._PlanEditor(task_tree)
-
-        task_id = await plan_editor.add_task(
-            role="worker", description="read", prerequisites=[], expected_outcomes=["circuits"]
-        )
-        [add_diff] = plan_editor.diffs
-        add_diff.apply(task_tree)
-
-        added_task = task_tree.find_by_id(task_id)
-        self.assertEqual(added_task.description, "read")
-
-    async def test_check_finds_a_failed_task_left_as_it_is(self):
-        task_a = tasks.Task(
-            id="a", description="read", assignee="worker",
-            prerequisites=[], expected_outcomes=[], status=tasks.TaskStatus.FAILED,
-        )
-        task_tree = tasks.TaskTree([task_a])
-        plan_editor = planner._PlanEditor(task_tree)
-
-        errors = plan_editor.check()
-
-        self.assertEqual(errors, ["task a failed: change it or delete it"])
-
-
 class PlanWorkTests(unittest.IsolatedAsyncioTestCase):
 
-    async def test_plan_work_does_not_ask_the_model_while_tasks_are_left(self):
+    async def test_a_new_task_goes_between_the_failed_task_and_the_one_before_it(self):
+        draw = tasks.Task("draw", "draw", "worker", [], ["drawing"], tasks.TaskStatus.CLOSED)
+        route = tasks.Task("route", "route", "worker", ["drawing"], ["route"], tasks.TaskStatus.FAILED, "no sizes")
+        check = tasks.Task("check", "check", "worker", ["route"], ["report"])
         task_project = project.Project(goal="route the tray")
-        task_a = tasks.Task(
-            id="a", description="read", assignee="worker",
-            prerequisites=[], expected_outcomes=[],
-        )
-        task_project.task_tree.add_node(task_a)
+        for task in (draw, route, check):
+            tasks.AddTaskDiff(task).apply(task_project.task_tree)
         executor = MagicMock()
-        executor.step = AsyncMock()
+        executor.step = AsyncMock(return_value="size the tray")
 
-        planner_result = await planner.plan_work(executor, task_project, MagicMock(), MagicMock())
+        result = await planner.plan_work(executor, task_project, MagicMock(), MagicMock())
+        for diff in result.plan_diffs:
+            diff.apply(task_project.task_tree)
 
-        executor.step.assert_not_awaited()
-        self.assertEqual(planner_result.plan_diffs, [])
-
-    async def test_plan_work_returns_the_summary_once_every_task_is_closed(self):
-        task_project = project.Project(goal="route the tray")
-        task_a = tasks.Task(
-            id="a", description="read", assignee="worker",
-            prerequisites=[], expected_outcomes=[], status=tasks.TaskStatus.CLOSED,
+        size = task_project.task_tree.tasks[-1]
+        self.assertEqual(size.description, "size the tray")
+        self.assertCountEqual(
+            task_project.task_tree.edges, [("draw", size.id), (size.id, "route"), ("route", "check")]
         )
-        task_project.task_tree.add_node(task_a)
+        self.assertEqual(route.status, tasks.TaskStatus.NEW)
+
+    async def test_a_new_task_that_changes_the_rest_of_the_tree_is_refused(self):
+        draw = tasks.Task("draw", "draw", "worker", [], ["drawing"], tasks.TaskStatus.CLOSED)
+        route = tasks.Task("route", "route", "worker", ["drawing"], ["route"], tasks.TaskStatus.FAILED, "no sizes")
+        task_project = project.Project(goal="route the tray")
+        for task in (draw, route):
+            tasks.AddTaskDiff(task).apply(task_project.task_tree)
+        executor = MagicMock()
+        executor.step = AsyncMock(return_value="drawing")
+
+        result = await planner.plan_work(executor, task_project, MagicMock(), MagicMock())
+
+        self.assertEqual(result.plan_diffs, [])
+        self.assertIn("drawing", result.error)
+
+    async def test_the_summary_is_written_once_every_task_is_closed(self):
+        route = tasks.Task("route", "route", "worker", [], ["route"], tasks.TaskStatus.CLOSED)
+        task_project = project.Project(goal="route the tray")
+        task_project.task_tree.add_node(route)
         executor = MagicMock()
         executor.step = AsyncMock(return_value="the tray is routed")
 
-        planner_result = await planner.plan_work(executor, task_project, MagicMock(), MagicMock())
+        result = await planner.plan_work(executor, task_project, MagicMock(), MagicMock())
 
-        self.assertEqual(planner_result.summary, "the tray is routed")
-
-    async def test_plan_work_asks_the_model_again_while_a_failed_task_is_left_as_it_is(self):
-        task_project = project.Project(goal="route the tray")
-        task_a = tasks.Task(
-            id="a", description="read", assignee="worker",
-            prerequisites=[], expected_outcomes=[], status=tasks.TaskStatus.FAILED,
-        )
-        task_project.task_tree.add_node(task_a)
-        executor = MagicMock()
-        executor.step = AsyncMock(side_effect=["nothing to change", "FAILED: the sheets are scanned"])
-
-        planner_result = await planner.plan_work(executor, task_project, MagicMock(), MagicMock())
-
-        self.assertEqual(planner_result.error, "FAILED: the sheets are scanned")
+        self.assertEqual(result.summary, "the tray is routed")
 
 
 if __name__ == "__main__":

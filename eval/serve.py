@@ -23,6 +23,7 @@ from harness import logger  # noqa: E402
 from harness import harness  # noqa: E402
 from harness import models  # noqa: E402
 from harness import project  # noqa: E402
+from harness import tasks  # noqa: E402
 
 
 async def solve(session: taskbridge.Session, resumed: bool) -> str:
@@ -40,6 +41,16 @@ async def solve(session: taskbridge.Session, resumed: bool) -> str:
             task_project = project.Project.deserialize("project")
         else:
             task_project = project.Project(goal=session.instruction)
+            goal_task = tasks.Task(
+                id="goal",
+                description=session.instruction,
+                assignee="worker",
+                prerequisites=[],
+                expected_outcomes=[],
+                status=tasks.TaskStatus.FAILED,
+                error="The goal is not broken down into tasks yet.",
+            )
+            task_project.task_tree.add_node(goal_task)
             task_project.serialize("project")
         return await harness.harness_loop(session, task_project, claude)
     except Exception as e:
